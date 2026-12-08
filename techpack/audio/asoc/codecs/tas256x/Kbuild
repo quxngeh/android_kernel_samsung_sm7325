@@ -9,8 +9,11 @@ endif
 ifeq ($(KERNEL_BUILD), 1)
 	# These are configurable via Kconfig for kernel-based builds
 	# Need to explicitly configure for Android-based builds
-	AUDIO_BLD_DIR := $(shell pwd)/kernel/msm-5.4
+	AUDIO_BLD_DIR := $(srctree)
 	AUDIO_ROOT := $(AUDIO_BLD_DIR)/techpack/audio
+	# In-tree builds need the codec directory itself on the include path
+	# for the codec's "physical_layer/..." style internal includes.
+	ccflags-y += -I$(srctree)/techpack/audio/asoc/codecs/tas256x
 endif
 
 ifeq ($(KERNEL_BUILD), 0)

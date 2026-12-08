@@ -1,5 +1,5 @@
 #EXTRA_CFLAGS= -I$(shell pwd)
-ccflags-y += -I$(shell pwd)
+ccflags-y += -I$(srctree)/techpack/audio/asoc/codecs/tas256x
 
 obj-y += snd-soc-tas256x.o
 

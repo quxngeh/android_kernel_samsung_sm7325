@@ -26,13 +26,17 @@ enum cnss_dev_bus_type cnss_get_bus_type(struct cnss_plat_data *plat_priv)
 	enum cnss_dev_bus_type bus_type = CNSS_BUS_NONE;
 
 	if (plat_priv->is_converged_dt) {
+		u32 bus;
+
 		dev = &plat_priv->plat_dev->dev;
 		ret = of_property_read_u32(dev->of_node, "qcom,bus-type",
-					   &bus_type);
-		if (!ret && bus_type <= CNSS_BUS_USB)
+					   &bus);
+		if (!ret && bus <= CNSS_BUS_USB) {
+			bus_type = bus;
 			cnss_pr_dbg("Got bus type[%u] from dt\n", bus_type);
-		else
+		} else {
 			cnss_pr_err("No bus type for converged dt\n");
+		}
 
 		return bus_type;
 	}
