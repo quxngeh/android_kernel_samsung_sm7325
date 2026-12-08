@@ -367,7 +367,7 @@ enum scan_mode_6ghz {
  * during host scan with conneciton
  * @Min: 0
  * @Max: 4
- * @Default: 2
+ * @Default: 4
  *
  * This ini will set the algo used in dwell time optimization
  * during host scan with connection.
@@ -389,7 +389,7 @@ enum scan_mode_6ghz {
  */
 #define CFG_ADAPTIVE_SCAN_DWELL_MODE CFG_INI_UINT(\
 			"hostscan_adaptive_dwell_mode",\
-			0, 4, PLATFORM_VALUE(2, 0),\
+			0, 4, PLATFORM_VALUE(4, 0),\
 			CFG_VALUE_OR_DEFAULT,\
 			"Enable adaptive dwell mode")
 
