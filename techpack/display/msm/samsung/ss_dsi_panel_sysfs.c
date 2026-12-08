@@ -4565,6 +4565,12 @@ static ssize_t ss_finger_hbm_store(struct device *dev,
 		if (value > 0) {
 			LCD_INFO(vdd,"mask_bl_level value : %d\n", value);
 			vdd->br_info.common_br.finger_mask_bl_level = value;
+			/* publish sysfs ownership before enabling the mask so the
+			 * per-frame CRTC auto-disable can never observe a sysfs-set
+			 * mask without the flag set (ordering vs atomic checks)
+			 */
+			vdd->finger_mask_sysfs = true;
+			smp_wmb();
 			vdd->finger_mask = 1;
 			vdd->finger_mask_updated = true;
 		} else {
@@ -4576,6 +4582,7 @@ static ssize_t ss_finger_hbm_store(struct device *dev,
 			vdd->br_info.common_br.finger_mask_bl_level = value;
 			vdd->finger_mask = 0;
 			vdd->finger_mask_updated = true;
+			vdd->finger_mask_sysfs = false;
 		} else {
 			LCD_ERR(vdd, "mask already enabled");
 		}

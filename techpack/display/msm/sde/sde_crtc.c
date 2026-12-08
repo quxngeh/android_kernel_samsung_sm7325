@@ -5035,7 +5035,8 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 
 	if (!cstate->fod_dim_layer) {
 		// Samsung fingerprint HBM
-		if (vdd->finger_mask && vdd->br_info.common_br.finger_mask_bl_level != 0) {
+		if (vdd->finger_mask && vdd->br_info.common_br.finger_mask_bl_level != 0 &&
+				!vdd->finger_mask_sysfs) {
 			vdd->br_info.common_br.finger_mask_bl_level = 0;
 			vdd->finger_mask = 0;
 			vdd->finger_mask_updated = true;
@@ -5053,6 +5054,7 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 		vdd->br_info.common_br.finger_mask_bl_level = 331;
 		vdd->finger_mask = 1;
 		vdd->finger_mask_updated = true;
+		vdd->finger_mask_sysfs = false;
 		SDE_DEBUG("[FINGER_MASK] enabled mask");
 	}
 }
