@@ -1254,7 +1254,7 @@ static int override_release(char __user *release, size_t len)
  * only. Every other caller keeps the true utsname(), so applications
  * and /proc/version are unaffected.
  */
-#define BPF_LOADER_KERN_RELEASE "5.10.239-qgki"
+#define BPF_LOADER_KERN_RELEASE "5.10.239-coloros"
 
 static const char * const bpf_loader_comms[] = {
 	"bpfloader", "netbpfload", "netd", "uprobestatsbpfload",
