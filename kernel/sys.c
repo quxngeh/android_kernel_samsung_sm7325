@@ -62,6 +62,7 @@
 #include <linux/rcupdate.h>
 #include <linux/uidgid.h>
 #include <linux/cred.h>
+#include <linux/string.h>
 
 #include <linux/nospec.h>
 
@@ -1240,6 +1241,58 @@ static int override_release(char __user *release, size_t len)
 	return ret;
 }
 
+/*
+ * Android's BPF loaders gate program and map loading on a minimum kernel
+ * version (5.10). This kernel carries the full 5.10 BPF ABI backport
+ * (BPF_LINK_CREATE, ring buffers, iterators, INET4/6_BIND cgroup hooks,
+ * BPF_F_MMAPABLE and friends), but utsname() still reports 5.4.302, so
+ * stock Android 17 loaders (netbpfload, libnetd_updatable) refuse to
+ * load objects this kernel fully supports, and ROMs resorted to ELF
+ * hex-patching those binaries.
+ *
+ * Report a 5.10 release string to the root-owned BPF loader processes
+ * only. Every other caller keeps the true utsname(), so applications
+ * and /proc/version are unaffected.
+ */
+#define BPF_LOADER_KERN_RELEASE "5.10.239-qgki"
+
+static const char * const bpf_loader_comms[] = {
+	"bpfloader", "netbpfload", "netd", "uprobestatsbpfload",
+};
+
+static bool comm_matches(const char *name)
+{
+	size_t len = strlen(name);
+
+	if (len < TASK_COMM_LEN - 1)
+		return !strncmp(current->comm, name, len) &&
+			current->comm[len] == '\0';
+
+	/* task comm is truncated to TASK_COMM_LEN - 1 characters */
+	return !strncmp(current->comm, name, TASK_COMM_LEN - 1);
+}
+
+static void override_bpf_loader_release(char *release, size_t len)
+{
+	int i;
+
+	if (!uid_eq(current_uid(), GLOBAL_ROOT_UID))
+		return;
+
+	for (i = 0; i < ARRAY_SIZE(bpf_loader_comms); i++) {
+		if (comm_matches(bpf_loader_comms[i])) {
+			size_t copy = min(len - 1, strlen(BPF_LOADER_KERN_RELEASE));
+
+			memcpy(release, BPF_LOADER_KERN_RELEASE, copy);
+			release[copy] = '\0';
+			pr_info_once("bpf: reporting kernel release %s to %s\n",
+					BPF_LOADER_KERN_RELEASE,
+					bpf_loader_comms[i]);
+			return;
+		}
+	}
+}
+
 SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)
 {
 	struct new_utsname tmp;
@@ -1247,6 +1300,7 @@ SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)
 	down_read(&uts_sem);
 	memcpy(&tmp, utsname(), sizeof(tmp));
 	up_read(&uts_sem);
+	override_bpf_loader_release(tmp.release, sizeof(tmp.release));
 	if (copy_to_user(name, &tmp, sizeof(tmp)))
 		return -EFAULT;
 
@@ -1271,6 +1325,7 @@ SYSCALL_DEFINE1(uname, struct old_utsname __user *, name)
 	down_read(&uts_sem);
 	memcpy(&tmp, utsname(), sizeof(tmp));
 	up_read(&uts_sem);
+	override_bpf_loader_release(tmp.release, sizeof(tmp.release));
 	if (copy_to_user(name, &tmp, sizeof(tmp)))
 		return -EFAULT;
 
@@ -1297,6 +1352,7 @@ SYSCALL_DEFINE1(olduname, struct oldold_utsname __user *, name)
 	memcpy(&tmp.version, &utsname()->version, __OLD_UTS_LEN);
 	memcpy(&tmp.machine, &utsname()->machine, __OLD_UTS_LEN);
 	up_read(&uts_sem);
+	override_bpf_loader_release(tmp.release, sizeof(tmp.release));
 	if (copy_to_user(name, &tmp, sizeof(tmp)))
 		return -EFAULT;
 
