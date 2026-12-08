@@ -5946,8 +5946,13 @@ void ss_panel_lpm_ctrl(struct samsung_display_driver_data *vdd, int enable)
 		/* Turn Off ALPM Mode */
 		ss_send_cmd(vdd, TX_LPM_OFF);
 
-		/* 1Frame Delay(33.4ms - 30FPS) Should be added */
-		usleep_range(34*1000, 34*1000);
+		/* 1Frame Delay(33.4ms - 30FPS) Should be added
+		 * before the LPM off AOR command. If the panel has no
+		 * TX_LPM_OFF_AOR command set, the wait only delays a
+		 * no-op and can be skipped to speed up AOD exit.
+		 */
+		if (!SS_IS_CMDS_NULL(ss_get_cmds(vdd, TX_LPM_OFF_AOR)))
+			usleep_range(34*1000, 34*1000);
 
 		ss_send_cmd(vdd, TX_LPM_OFF_AOR);
 
