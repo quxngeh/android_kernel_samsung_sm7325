@@ -1441,8 +1441,15 @@ static struct msm_vidc_common_data yupik_common_data_v1[] = {
 	},
 	{
 		.key = "qcom,max-hw-load",
-		.value = 1224000,
-		/* UHD@30 decode + 1080p@30 encode */
+		.value = 1504800,
+		/* UHD@30 decode + 1080p@30 encode
+		 * 1504800 = 2 x (1216x2640)/256 MBs x 60fps: admit two
+		 * concurrent FHD+@60 decode sessions (e.g. dual 60fps
+		 * HEVC live wallpapers) that the stock 1224000 limit
+		 * rejected with -EBUSY admission-control failure.
+		 * Per-session caps (1044480 mbps) still apply and the
+		 * video core stays within its 460 MHz clock plan.
+		 */
 	},
 	{
 		.key = "qcom,max-image-load",
