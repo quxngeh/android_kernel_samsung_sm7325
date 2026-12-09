@@ -546,6 +546,13 @@ char *lcd_id1;
 EXPORT_SYMBOL(lcd_id1);
 module_param(lcd_id1, charp, S_IRUGO);
 
+static bool lpm_default_fallback = true;
+module_param(lpm_default_fallback, bool, 0644);
+MODULE_PARM_DESC(lpm_default_fallback,
+	"Substitute default LPM mode/version/brightness when no AOD service configures alpm sysfs");
+
+static void ss_lpm_reset_fallback(struct samsung_display_driver_data *vdd);
+
 static int ss_parse_panel_id(char *panel_id)
 {
 	char *pt;
@@ -3327,6 +3334,7 @@ int ss_panel_off_pre(struct samsung_display_driver_data *vdd)
 	mutex_lock(&vdd->panel_lpm.lpm_lock);
 	mutex_lock(&vdd->vdd_lock);
 	ss_set_panel_state(vdd, PANEL_PWR_OFF);
+	ss_lpm_reset_fallback(vdd);
 	mutex_unlock(&vdd->vdd_lock);
 	mutex_unlock(&vdd->panel_lpm.lpm_lock);
 
@@ -5708,7 +5716,7 @@ static void set_lpm_br_values(struct samsung_display_driver_data *vdd)
 			 * If config_display.xml have unmatched value with samsung,aod_candela_map_table_revA,
 			 * prints error log.
 			 */
-			if (ss_is_panel_lpm(vdd) && bl_level != from)
+			if (ss_is_panel_lpm(vdd) && bl_level != from && !vdd->panel_lpm.fallback_applied)
 				LCD_ERR(vdd, "wrong aod candela map in config xml(from: %d, bl_level: %d)\n",
 						from, bl_level);
 
@@ -5730,6 +5738,44 @@ static void set_lpm_br_values(struct samsung_display_driver_data *vdd)
 
 	LCD_DEBUG(vdd, "%s: (%d)->(%d)\n",
 		__func__, vdd->br_info.common_br.bl_level, vdd->panel_lpm.lpm_bl_level);
+}
+
+static void ss_lpm_apply_default_params(struct samsung_display_driver_data *vdd)
+{
+	if (!lpm_default_fallback || !vdd->panel_lpm.is_support)
+		return;
+
+	if (is_new_lpm_version(vdd) && vdd->panel_lpm.mode != LPM_MODE_OFF)
+		return;
+
+	vdd->panel_lpm.ver = LPM_VER1;
+	vdd->panel_lpm.mode = HLPM_MODE_ON;
+	vdd->panel_lpm.origin_mode = HLPM_MODE_ON;
+	vdd->panel_lpm.fallback_applied = true;
+
+	set_lpm_br_values(vdd);
+	if (!vdd->panel_lpm.lpm_bl_level)
+		vdd->panel_lpm.lpm_bl_level = LPM_30NIT;
+
+	LCD_INFO(vdd, "[Panel LPM] no AOD service params; using defaults "
+		"(bl: %d -> lpm_bl: %d, lpm_mode: %d, ver: %d)\n",
+		vdd->br_info.common_br.bl_level,
+		vdd->panel_lpm.lpm_bl_level,
+		vdd->panel_lpm.mode,
+		vdd->panel_lpm.ver);
+}
+
+/* Caller must hold vdd->panel_lpm.lpm_lock. */
+static void ss_lpm_reset_fallback(struct samsung_display_driver_data *vdd)
+{
+	if (!vdd->panel_lpm.fallback_applied)
+		return;
+
+	vdd->panel_lpm.ver = LPM_VER0;
+	vdd->panel_lpm.mode = LPM_MODE_OFF;
+	vdd->panel_lpm.origin_mode = LPM_MODE_OFF;
+	vdd->panel_lpm.lpm_bl_level = 0;
+	vdd->panel_lpm.fallback_applied = false;
 }
 
 int ss_panel_lpm_power_ctrl(struct samsung_display_driver_data *vdd, int enable)
@@ -5867,6 +5913,10 @@ void ss_panel_lpm_ctrl(struct samsung_display_driver_data *vdd, int enable)
 		vdd->esd_recovery.esd_irq_enable(false, true, (void *)vdd);
 
 	if (enable) { /* AOD ON(Enter) */
+		ss_lpm_apply_default_params(vdd);
+		if (is_new_lpm_version(vdd))
+			set_lpm_br_values(vdd);
+
 		if (vdd->panel_func.samsung_update_lpm_ctrl_cmd) {
 			vdd->panel_func.samsung_update_lpm_ctrl_cmd(vdd, enable);
 			LCD_INFO(vdd, "[Panel LPM][DIPSLAY_%d] update lpm cmd done(on)\n", vdd->ndx);
@@ -6029,6 +6079,9 @@ void ss_panel_lpm_ctrl(struct samsung_display_driver_data *vdd, int enable)
 				vdd->panel_lpm.lpm_bl_level == LPM_10NIT ? "10NIT" :
 				vdd->panel_lpm.lpm_bl_level == LPM_30NIT ? "30NIT" :
 				vdd->panel_lpm.lpm_bl_level == LPM_60NIT ? "60NIT" : "UNKNOWN");
+
+	if (!enable)
+		ss_lpm_reset_fallback(vdd);
 
 	vdd->panel_lpm.during_ctrl = false;
 
@@ -6615,6 +6668,9 @@ int ss_brightness_dcs(struct samsung_display_driver_data *vdd, int level, int ba
 		ret = -EINVAL;
 		goto skip_bl_update;
 	}
+
+	if (vdd->panel_lpm.is_support && ss_is_panel_lpm(vdd) && !is_new_lpm_version(vdd))
+		ss_lpm_apply_default_params(vdd);
 
 	if (vdd->panel_lpm.is_support && is_new_lpm_version(vdd)) {
 		set_lpm_br_values(vdd);

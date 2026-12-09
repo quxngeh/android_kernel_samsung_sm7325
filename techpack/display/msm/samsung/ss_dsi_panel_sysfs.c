@@ -2135,6 +2135,7 @@ static void ss_panel_set_lpm_mode(
 	}
 
 	mutex_lock(&vdd->panel_lpm.lpm_lock);
+	vdd->panel_lpm.fallback_applied = false;
 	vdd->panel_lpm.origin_mode = (u8)(mode & LPM_MODE_MASK);
 
 	if ((mode & LPM_VER_MASK) >> 16 == LPM_VER0)

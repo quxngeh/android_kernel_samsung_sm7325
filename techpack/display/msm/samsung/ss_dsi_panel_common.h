@@ -300,6 +300,7 @@ struct lpm_info {
 	u8 mode;
 	u8 hz;
 	int lpm_bl_level;
+	bool fallback_applied;
 	bool esd_recovery;
 	int need_self_grid;
 	bool during_ctrl;
