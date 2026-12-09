@@ -4624,10 +4624,12 @@ static ssize_t ss_finger_hbm_updated_show(struct device *dev,
  *
  * dimlayer_bl_en and notify_fppress both mean "fingerprint active" (1/0);
  * hbm_mode reads back the resulting mask/HBM state. The mask level is
- * always the fixed value below: oplus dim-layer brightness values must
- * never be forwarded into finger_mask_bl_level, because the bottom of
- * the HBM candela map is essentially black (level < 256 is not even HBM).
- * 639 clamps to the panel's max HBM level (486 = 800 cd on S6E3FC3).
+ * never taken from oplus dim-layer brightness values, because the bottom
+ * of the HBM candela map is essentially black (level < 256 is not even
+ * HBM). If userspace already set a sane finger_mask_bl_level through
+ * /sys/class/lcd/panel/mask_brightness (the ROM's single writer), that
+ * value is kept; otherwise the fixed level below is used, which clamps
+ * to the panel's max HBM level (486 = 800 cd on S6E3FC3).
  */
 #define OPLUS_DISPLAY_FOD_BL_LEVEL	639
 
@@ -4637,8 +4639,10 @@ static void oplus_display_fod_set(struct samsung_display_driver_data *vdd,
 		bool enable)
 {
 	if (enable) {
-		vdd->br_info.common_br.finger_mask_bl_level =
-			OPLUS_DISPLAY_FOD_BL_LEVEL;
+		if (vdd->br_info.common_br.finger_mask_bl_level <
+				SS_FOD_BL_FLOOR)
+			vdd->br_info.common_br.finger_mask_bl_level =
+				OPLUS_DISPLAY_FOD_BL_LEVEL;
 		/* publish sysfs ownership before enabling the mask so the
 		 * per-frame CRTC auto-disable can never observe a sysfs-set
 		 * mask without the flag set (ordering vs atomic checks)

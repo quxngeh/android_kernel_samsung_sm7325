@@ -1263,6 +1263,14 @@ struct brightness_info {
 	int finger_mask_bl_level;
 	int finger_mask_hbm_on;
 
+	/*
+	 * Minimum finger_mask_bl_level accepted for FOD: below this the
+	 * level is not a usable HBM output on S6E3FC3 (the low end of the
+	 * HBM candela map is essentially black, and < 256 is not even HBM).
+	 * 331 is the panel's own auto-FOD level (~547 cd).
+	 */
+	#define SS_FOD_BL_FLOOR		331
+
 	int cd_idx;			// original idx
 	int pac_cd_idx;		// scaled idx
 

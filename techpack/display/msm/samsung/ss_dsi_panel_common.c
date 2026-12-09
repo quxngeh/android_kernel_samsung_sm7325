@@ -6443,15 +6443,6 @@ bool is_hbm_level(struct samsung_display_driver_data *vdd)
  * Instead, calls ss_set_backlight() when you need to controll backlight
  * in locking status.
  */
-/*
- * Never let a low finger_mask_bl_level dim the whole panel during FOD:
- * the bottom of the HBM candela map is essentially black (level 256 ->
- * wrdisbv 0 on S6E3FC3, and anything < 256 is not even HBM). 331 is the
- * panel's own auto-FOD level (~547 cd); the FOD shim writes 639, which
- * clamps to the max HBM level (486 = 800 cd).
- */
-#define SS_FOD_BL_FLOOR		331
-
 int ss_brightness_dcs(struct samsung_display_driver_data *vdd, int level, int backlight_origin)
 {
 	int cmd_cnt = 0;
