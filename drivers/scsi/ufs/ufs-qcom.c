@@ -251,7 +251,7 @@ static int ufs_sec_wb_ctrl(struct ufs_hba *hba, bool enable, bool force)
 	}
 
 	if (!(enable ^ hba->wb_enabled)) {
-		pr_info("%s: write booster is already %s\n",
+		pr_info_ratelimited("%s: write booster is already %s\n",
 				__func__, enable ? "enabled" : "disabled");
 		return 0;
 	}
