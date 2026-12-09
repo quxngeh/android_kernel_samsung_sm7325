@@ -44,6 +44,7 @@ static int init_inode_xattrs(struct inode *inode)
 	struct super_block *sb;
 	struct erofs_sb_info *sbi;
 	bool atomic_map;
+	bool header_only;
 	int ret = 0;
 
 	/* the most case is that xattrs of this inode are initialized. */
@@ -70,14 +71,15 @@ static int init_inode_xattrs(struct inode *inode)
 	 *    ->xattr_isize should be 0 (it means no xattr);
 	 * 2) it is just to contain erofs_xattr_ibody_header, which is on-disk
 	 *    undefined right now (maybe use later with some new sb feature).
+	 *    The benign case (no shared xattr ids, so nothing can be lost)
+	 *    is tolerated as "no inline xattrs" below: returning
+	 *    -EOPNOTSUPP here would otherwise propagate through SELinux
+	 *    label init into every permission check on the inode and make
+	 *    the whole file or directory inaccessible.
 	 */
-	if (vi->xattr_isize == sizeof(struct erofs_xattr_ibody_header)) {
-		erofs_err(inode->i_sb,
-			  "xattr_isize %d of nid %llu is not supported yet",
-			  vi->xattr_isize, vi->nid);
-		ret = -EOPNOTSUPP;
-		goto out_unlock;
-	} else if (vi->xattr_isize < sizeof(struct erofs_xattr_ibody_header)) {
+	header_only =
+		vi->xattr_isize == sizeof(struct erofs_xattr_ibody_header);
+	if (vi->xattr_isize < sizeof(struct erofs_xattr_ibody_header)) {
 		if (vi->xattr_isize) {
 			erofs_err(inode->i_sb,
 				  "bogus xattr ibody @ nid %llu", vi->nid);
@@ -107,6 +109,20 @@ static int init_inode_xattrs(struct inode *inode)
 	ih = (struct erofs_xattr_ibody_header *)(it.kaddr + it.ofs);
 
 	vi->xattr_shared_count = ih->h_shared_count;
+
+	if (header_only) {
+		xattr_iter_end(&it, atomic_map);
+		if (vi->xattr_shared_count) {
+			erofs_err(sb,
+				  "bogus header-only xattr ibody @ nid %llu (h_shared_count %u)",
+				  vi->nid, vi->xattr_shared_count);
+			ret = -EFSCORRUPTED;
+			goto out_unlock;
+		}
+		/* a bare ibody header carries no xattrs at all */
+		goto out_inited;
+	}
+
 	vi->xattr_shared_xattrs = kmalloc_array(vi->xattr_shared_count,
 						sizeof(uint), GFP_KERNEL);
 	if (!vi->xattr_shared_xattrs) {
@@ -142,6 +158,7 @@ static int init_inode_xattrs(struct inode *inode)
 	}
 	xattr_iter_end(&it, atomic_map);
 
+out_inited:
 	/* paired with smp_mb() at the beginning of the function. */
 	smp_mb();
 	set_bit(EROFS_I_EA_INITED_BIT, &vi->flags);
