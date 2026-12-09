@@ -6443,6 +6443,15 @@ bool is_hbm_level(struct samsung_display_driver_data *vdd)
  * Instead, calls ss_set_backlight() when you need to controll backlight
  * in locking status.
  */
+/*
+ * Never let a low finger_mask_bl_level dim the whole panel during FOD:
+ * the bottom of the HBM candela map is essentially black (level 256 ->
+ * wrdisbv 0 on S6E3FC3, and anything < 256 is not even HBM). 331 is the
+ * panel's own auto-FOD level (~547 cd); the FOD shim writes 639, which
+ * clamps to the max HBM level (486 = 800 cd).
+ */
+#define SS_FOD_BL_FLOOR		331
+
 int ss_brightness_dcs(struct samsung_display_driver_data *vdd, int level, int backlight_origin)
 {
 	int cmd_cnt = 0;
@@ -6559,6 +6568,8 @@ int ss_brightness_dcs(struct samsung_display_driver_data *vdd, int level, int ba
 			if (vdd->finger_mask_updated) /* do not backup br.bl_level at on to on */
 				backup_bl_level = vdd->br_info.common_br.bl_level;
 			level = vdd->br_info.common_br.finger_mask_bl_level;
+			if (level > 0 && level < SS_FOD_BL_FLOOR)
+				level = SS_FOD_BL_FLOOR;
 			vdd->br_info.acl_status = 0;
 
 			LCD_INFO(vdd, "[FINGER_MASK]BACKLIGHT_FINGERMASK_ON turn on finger hbm & back up acl = %d, level = %d\n",
@@ -6577,6 +6588,8 @@ int ss_brightness_dcs(struct samsung_display_driver_data *vdd, int level, int ba
 				send finger hbm & back up acl = %d, level = %d->%d\n",
 				vdd->br_info.acl_status, level,vdd->br_info.common_br.finger_mask_bl_level);
 			level = vdd->br_info.common_br.finger_mask_bl_level;
+			if (level > 0 && level < SS_FOD_BL_FLOOR)
+				level = SS_FOD_BL_FLOOR;
 		}
 	}
 

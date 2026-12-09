@@ -24,6 +24,8 @@ Copyright (C) 2015, Samsung Electronics. All rights reserved.
 
 #include "ss_dsi_panel_sysfs.h"
 
+#include <linux/kobject.h>
+
 #if IS_ENABLED(CONFIG_SEC_PARAM)
 #include <linux/sec_param.h>
 #endif
@@ -4608,6 +4610,176 @@ static ssize_t ss_finger_hbm_updated_show(struct device *dev,
 	return strlen(buf);
 }
 
+/*
+ * ColorOS oplus_display compatibility shim.
+ *
+ * The ColorOS UDFPS stack drives FOD through
+ * /sys/kernel/oplus_display/{dimlayer_bl_en,notify_fppress,hbm_mode}.
+ * Without those nodes the framework-side dim overlay gets no brightness
+ * compensation and the whole screen goes dark while the fingerprint
+ * sensor is active. Map the nodes onto the Samsung SDE finger_mask state
+ * machine, which is the same path /sys/class/lcd/panel/mask_brightness
+ * drives: on the next DRM commit dsi_display sends the FINGERMASK_ON/OFF
+ * backlight sequence and the panel enters global HBM.
+ *
+ * dimlayer_bl_en and notify_fppress both mean "fingerprint active" (1/0);
+ * hbm_mode reads back the resulting mask/HBM state. The mask level is
+ * always the fixed value below: oplus dim-layer brightness values must
+ * never be forwarded into finger_mask_bl_level, because the bottom of
+ * the HBM candela map is essentially black (level < 256 is not even HBM).
+ * 639 clamps to the panel's max HBM level (486 = 800 cd on S6E3FC3).
+ */
+#define OPLUS_DISPLAY_FOD_BL_LEVEL	639
+
+static struct kobject *oplus_display_kobj;
+
+static void oplus_display_fod_set(struct samsung_display_driver_data *vdd,
+		bool enable)
+{
+	if (enable) {
+		vdd->br_info.common_br.finger_mask_bl_level =
+			OPLUS_DISPLAY_FOD_BL_LEVEL;
+		/* publish sysfs ownership before enabling the mask so the
+		 * per-frame CRTC auto-disable can never observe a sysfs-set
+		 * mask without the flag set (ordering vs atomic checks)
+		 */
+		vdd->finger_mask_sysfs = true;
+		smp_wmb();
+		vdd->finger_mask = 1;
+		vdd->finger_mask_updated = true;
+	} else {
+		vdd->finger_mask_sysfs = false;
+		smp_wmb();
+		vdd->finger_mask = 0;
+		vdd->finger_mask_updated = true;
+	}
+
+	LCD_INFO(vdd, "[OPLUS_DISPLAY] fod %s (mask %d, bl_level %d)\n",
+		enable ? "on" : "off", vdd->finger_mask,
+		vdd->br_info.common_br.finger_mask_bl_level);
+}
+
+static int oplus_display_fod_parse(struct samsung_display_driver_data **vdd,
+		const char *buf)
+{
+	struct samsung_display_driver_data *v;
+	int value;
+
+	v = ss_get_vdd(PRIMARY_DISPLAY_NDX);
+	if (IS_ERR_OR_NULL(v)) {
+		LCD_ERR(v, "no primary vdd\n");
+		return -ENODEV;
+	}
+
+	if (sscanf(buf, "%d", &value) != 1)
+		return -EINVAL;
+
+	*vdd = v;
+	return value;
+}
+
+static ssize_t oplus_dimlayer_bl_en_show(struct kobject *kobj,
+		struct kobj_attribute *attr, char *buf)
+{
+	struct samsung_display_driver_data *vdd = ss_get_vdd(PRIMARY_DISPLAY_NDX);
+
+	if (IS_ERR_OR_NULL(vdd))
+		return sprintf(buf, "0\n");
+
+	return sprintf(buf, "%d\n", vdd->finger_mask);
+}
+
+static ssize_t oplus_dimlayer_bl_en_store(struct kobject *kobj,
+		struct kobj_attribute *attr, const char *buf, size_t size)
+{
+	struct samsung_display_driver_data *vdd;
+	int value = oplus_display_fod_parse(&vdd, buf);
+
+	if (value < 0)
+		return value;
+
+	if (!vdd->support_optical_fingerprint) {
+		LCD_ERR(vdd, "optical fingerprint not supported\n");
+		return size;
+	}
+
+	oplus_display_fod_set(vdd, value > 0);
+	return size;
+}
+
+static ssize_t oplus_notify_fppress_store(struct kobject *kobj,
+		struct kobj_attribute *attr, const char *buf, size_t size)
+{
+	struct samsung_display_driver_data *vdd;
+	int value = oplus_display_fod_parse(&vdd, buf);
+
+	if (value < 0)
+		return value;
+
+	if (!vdd->support_optical_fingerprint) {
+		LCD_ERR(vdd, "optical fingerprint not supported\n");
+		return size;
+	}
+
+	oplus_display_fod_set(vdd, value > 0);
+	return size;
+}
+
+static ssize_t oplus_hbm_mode_show(struct kobject *kobj,
+		struct kobj_attribute *attr, char *buf)
+{
+	struct samsung_display_driver_data *vdd = ss_get_vdd(PRIMARY_DISPLAY_NDX);
+
+	if (IS_ERR_OR_NULL(vdd))
+		return sprintf(buf, "0\n");
+
+	return sprintf(buf, "%d\n",
+		vdd->br_info.common_br.finger_mask_hbm_on ? 1 : 0);
+}
+
+static struct kobj_attribute oplus_dimlayer_bl_en_attr =
+	__ATTR(dimlayer_bl_en, 0664, oplus_dimlayer_bl_en_show,
+			oplus_dimlayer_bl_en_store);
+static struct kobj_attribute oplus_notify_fppress_attr =
+	__ATTR(notify_fppress, 0664, NULL, oplus_notify_fppress_store);
+static struct kobj_attribute oplus_hbm_mode_attr =
+	__ATTR(hbm_mode, 0664, oplus_hbm_mode_show, NULL);
+
+static struct attribute *oplus_display_attrs[] = {
+	&oplus_dimlayer_bl_en_attr.attr,
+	&oplus_notify_fppress_attr.attr,
+	&oplus_hbm_mode_attr.attr,
+	NULL,
+};
+
+static const struct attribute_group oplus_display_attr_group = {
+	.attrs = oplus_display_attrs,
+};
+
+static void oplus_display_sysfs_init(struct samsung_display_driver_data *vdd)
+{
+	int ret;
+
+	if (oplus_display_kobj)	/* created once for the primary panel */
+		return;
+
+	oplus_display_kobj = kobject_create_and_add("oplus_display", kernel_kobj);
+	if (IS_ERR_OR_NULL(oplus_display_kobj)) {
+		LCD_ERR(vdd, "failed to create /sys/kernel/oplus_display\n");
+		return;
+	}
+
+	ret = sysfs_create_group(oplus_display_kobj, &oplus_display_attr_group);
+	if (ret) {
+		LCD_ERR(vdd, "failed to create oplus_display attrs (%d)\n", ret);
+		kobject_put(oplus_display_kobj);
+		oplus_display_kobj = NULL;
+		return;
+	}
+
+	LCD_INFO(vdd, "created /sys/kernel/oplus_display\n");
+}
+
 static ssize_t ss_fp_green_circle_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t size)
 {
@@ -5797,6 +5969,9 @@ int __mockable ss_create_sysfs(struct samsung_display_driver_data *vdd)
 		sysfs_remove_group(&lcd_device->dev.kobj, &panel_sysfs_group);
 		return rc;
 	}
+
+	if (vdd->ndx == PRIMARY_DISPLAY_NDX)
+		oplus_display_sysfs_init(vdd);
 
 	display = GET_DSI_DISPLAY(vdd);
 	dev = &display->pdev->dev;
