@@ -914,6 +914,7 @@ static void sec_input_set_prop(struct device *dev, struct input_dev *input_dev, 
 
 	set_bit(propbit, input_dev->propbit);
 	set_bit(KEY_WAKEUP, input_dev->keybit);
+	set_bit(KEY_F4, input_dev->keybit);
 	set_bit(KEY_WATCH, input_dev->keybit);
 
 	input_set_abs_params(input_dev, ABS_MT_POSITION_X, 0, pdata->max_x, 0, 0);
@@ -955,6 +956,7 @@ static void sec_input_set_prop2(struct device *dev, struct input_dev *input_dev,
 
 	set_bit(propbit, input_dev->propbit);
 	set_bit(KEY_WAKEUP, input_dev->keybit);
+	set_bit(KEY_F4, input_dev->keybit);
 	set_bit(KEY_WATCH, input_dev->keybit);
 
 	input_set_abs_params(input_dev, ABS_MT_POSITION_X, 0, pdata->max_x, 0, 0);
@@ -996,6 +998,7 @@ static void sec_input_set_prop_pad(struct device *dev, struct input_dev *input_d
 
 	set_bit(propbit, input_dev->propbit);
 	set_bit(KEY_WAKEUP, input_dev->keybit);
+	set_bit(KEY_F4, input_dev->keybit);
 	set_bit(KEY_WATCH, input_dev->keybit);
 
 	input_set_abs_params(input_dev, ABS_MT_POSITION_X, 0, pdata->max_x, 0, 0);

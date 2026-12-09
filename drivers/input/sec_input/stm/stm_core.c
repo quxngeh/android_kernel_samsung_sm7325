@@ -21,6 +21,10 @@ static bool panel_lpm_sync = true;
 module_param(panel_lpm_sync, bool, 0644);
 MODULE_PARM_DESC(panel_lpm_sync, "Sync TSP LPM state with Samsung panel LPM/ON transitions (default: true)");
 
+bool oplus_single_tap = true;
+module_param(oplus_single_tap, bool, 0644);
+MODULE_PARM_DESC(oplus_single_tap, "Report Sponge single-tap as ColorOS KEY_F4 + /proc/touchpanel/coordinate (default: true)");
+
 struct stm_ts_data *g_ts;
 
 #if IS_ENABLED(CONFIG_INPUT_SEC_SECURE_TOUCH)
@@ -1698,14 +1702,29 @@ static void stm_ts_gesture_event(struct stm_ts_data *ts, u8 *event_buff)
 			sec_input_gesture_report(&ts->client->dev, SPONGE_EVENT_TYPE_AOD_DOUBLETAB, x, y);
 		} else if (p_gesture_status->gesture_id == STM_TS_SPONGE_EVENT_GESTURE_ID_DOUBLETAP_TO_WAKEUP) {
 			input_info(true, &ts->client->dev, "%s: AOT\n", __func__);
+			ts->oplus_gesture_type = OPLUS_GESTURE_DOUBLE_TAP;
+			ts->oplus_gesture_x = x;
+			ts->oplus_gesture_y = y;
 			input_report_key(ts->plat_data->input_dev, KEY_WAKEUP, 1);
 			input_sync(ts->plat_data->input_dev);
 			input_report_key(ts->plat_data->input_dev, KEY_WAKEUP, 0);
 			input_sync(ts->plat_data->input_dev);
 		}
-	} else if (p_gesture_status->stype  == STM_TS_SPONGE_EVENT_SINGLETAP) {
-		sec_input_gesture_report(&ts->client->dev, SPONGE_EVENT_TYPE_SINGLE_TAP, x, y);
-	} else if (p_gesture_status->stype  == STM_TS_SPONGE_EVENT_PRESS) {
+	} else if (p_gesture_status->stype == STM_TS_SPONGE_EVENT_SINGLETAP) {
+		if (oplus_single_tap) {
+			input_info(true, &ts->client->dev, "%s: SINGLE_TAP (%d, %d) -> KEY_F4\n",
+					__func__, x, y);
+			ts->oplus_gesture_type = OPLUS_GESTURE_SINGLE_TAP;
+			ts->oplus_gesture_x = x;
+			ts->oplus_gesture_y = y;
+			input_report_key(ts->plat_data->input_dev, KEY_F4, 1);
+			input_sync(ts->plat_data->input_dev);
+			input_report_key(ts->plat_data->input_dev, KEY_F4, 0);
+			input_sync(ts->plat_data->input_dev);
+		} else {
+			sec_input_gesture_report(&ts->client->dev, SPONGE_EVENT_TYPE_SINGLE_TAP, x, y);
+		}
+	} else if (p_gesture_status->stype == STM_TS_SPONGE_EVENT_PRESS) {
 		if (p_gesture_status->gesture_id == STM_TS_SPONGE_EVENT_GESTURE_ID_FOD_LONG ||
 			p_gesture_status->gesture_id == STM_TS_SPONGE_EVENT_GESTURE_ID_FOD_NORMAL) {
 			sec_input_gesture_report(&ts->client->dev, SPONGE_EVENT_TYPE_FOD_PRESS, x, y);

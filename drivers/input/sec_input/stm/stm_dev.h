@@ -588,6 +588,11 @@ struct stm_ts_data {
 	struct work_struct panel_lpm_work;
 	atomic_t panel_state_pending;
 	bool lpm_by_panel;
+	int oplus_gesture_enable;
+	int oplus_gesture_indep;
+	u32 oplus_gesture_type;
+	int oplus_gesture_x;
+	int oplus_gesture_y;
 	struct delayed_work work_print_info;
 	struct delayed_work work_read_functions;
 	struct delayed_work reset_work;
@@ -828,6 +833,11 @@ void stm_ts_trusted_touch_tvm_i2c_failure_report(struct stm_ts_data *ts);
 #endif
 #endif
 #endif
+
+#define OPLUS_GESTURE_DOUBLE_TAP	1
+#define OPLUS_GESTURE_SINGLE_TAP	16
+
+extern bool oplus_single_tap;
 
 #endif /* _LINUX_stm_ts_H_ */
 

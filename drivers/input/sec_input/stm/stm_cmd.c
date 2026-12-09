@@ -6711,16 +6711,69 @@ static int oplus_tp_parse_int(const char __user *buf, size_t count, int *val)
 	return kstrtoint(strim(kbuf), 0, val);
 }
 
+static void stm_ts_oplus_apply_gestures(struct stm_ts_data *ts)
+{
+	bool want_dt2w = false;
+	bool want_st = false;
+
+	if (ts->oplus_gesture_enable == 0 || ts->oplus_gesture_enable == 2) {
+		want_dt2w = false;
+		want_st = false;
+	} else if (ts->oplus_gesture_enable == 3) {
+		want_st = true;
+		want_dt2w = !!(ts->oplus_gesture_indep & BIT(OPLUS_GESTURE_DOUBLE_TAP));
+	} else {
+		if (ts->oplus_gesture_indep) {
+			want_dt2w = !!(ts->oplus_gesture_indep & BIT(OPLUS_GESTURE_DOUBLE_TAP));
+			want_st = !!(ts->oplus_gesture_indep & BIT(OPLUS_GESTURE_SINGLE_TAP));
+		} else {
+			want_dt2w = true;
+		}
+	}
+
+	if (!oplus_single_tap)
+		want_st = false;
+
+	mutex_lock(&ts->modechange);
+	if (want_dt2w)
+		ts->plat_data->lowpower_mode |= SEC_TS_MODE_SPONGE_DOUBLETAP_TO_WAKEUP;
+	else
+		ts->plat_data->lowpower_mode &= ~SEC_TS_MODE_SPONGE_DOUBLETAP_TO_WAKEUP;
+
+	if (want_st)
+		ts->plat_data->lowpower_mode |= SEC_TS_MODE_SPONGE_SINGLE_TAP;
+	else
+		ts->plat_data->lowpower_mode &= ~SEC_TS_MODE_SPONGE_SINGLE_TAP;
+
+	input_info(true, &ts->client->dev,
+			"%s: en=%d indep=0x%x -> dt2w=%d st=%d lp=0x%02x\n",
+			__func__, ts->oplus_gesture_enable, ts->oplus_gesture_indep,
+			want_dt2w, want_st, ts->plat_data->lowpower_mode);
+
+	if (ts->probe_done && ts->plat_data->power_state != SEC_INPUT_STATE_POWER_OFF)
+		stm_ts_set_custom_library(ts);
+	mutex_unlock(&ts->modechange);
+}
+
 static ssize_t oplus_tp_double_tap_read(struct file *file, char __user *buf,
 		size_t count, loff_t *ppos)
 {
 	struct stm_ts_data *ts = PDE_DATA(file_inode(file));
+	char out[16];
+	int en, len;
 
 	if (!ts)
 		return -ENODEV;
 
-	return oplus_tp_read_bool(buf, count, ppos,
-		!!(ts->plat_data->lowpower_mode & SEC_TS_MODE_SPONGE_DOUBLETAP_TO_WAKEUP));
+	en = ts->oplus_gesture_enable;
+	if (!en) {
+		if (ts->plat_data->lowpower_mode & SEC_TS_MODE_SPONGE_SINGLE_TAP)
+			en = 3;
+		else if (ts->plat_data->lowpower_mode & SEC_TS_MODE_SPONGE_DOUBLETAP_TO_WAKEUP)
+			en = 1;
+	}
+	len = scnprintf(out, sizeof(out), "%d\n", en);
+	return simple_read_from_buffer(buf, count, ppos, out, len);
 }
 
 static ssize_t oplus_tp_double_tap_write(struct file *file,
@@ -6734,16 +6787,21 @@ static ssize_t oplus_tp_double_tap_write(struct file *file,
 	if (oplus_tp_parse_int(buf, count, &val) < 0)
 		return -EINVAL;
 
-	if (val)
-		ts->plat_data->lowpower_mode |= SEC_TS_MODE_SPONGE_DOUBLETAP_TO_WAKEUP;
-	else
-		ts->plat_data->lowpower_mode &= ~SEC_TS_MODE_SPONGE_DOUBLETAP_TO_WAKEUP;
-
-	input_info(true, &ts->client->dev, "%s: %s, %02X\n",
-			__func__, val ? "on" : "off", ts->plat_data->lowpower_mode);
-
-	if (ts->probe_done)
-		stm_ts_set_custom_library(ts);
+	switch (val) {
+	case 0:
+	case 1:
+	case 2:
+	case 3:
+		ts->oplus_gesture_enable = val;
+		stm_ts_oplus_apply_gestures(ts);
+		break;
+	case 4:
+	case 5:
+	case 6:
+		break;
+	default:
+		return -EINVAL;
+	}
 
 	return count;
 }
@@ -6752,6 +6810,100 @@ static const struct file_operations oplus_tp_double_tap_fops = {
 	.owner = THIS_MODULE,
 	.read = oplus_tp_double_tap_read,
 	.write = oplus_tp_double_tap_write,
+	.llseek = default_llseek,
+};
+
+static ssize_t oplus_tp_double_tap_indep_read(struct file *file, char __user *buf,
+		size_t count, loff_t *ppos)
+{
+	struct stm_ts_data *ts = PDE_DATA(file_inode(file));
+	char out[16];
+	unsigned int indep;
+	int len;
+
+	if (!ts)
+		return -ENODEV;
+
+	indep = (unsigned int)ts->oplus_gesture_indep;
+	if (!indep) {
+		if (ts->plat_data->lowpower_mode & SEC_TS_MODE_SPONGE_DOUBLETAP_TO_WAKEUP)
+			indep |= BIT(OPLUS_GESTURE_DOUBLE_TAP);
+		if (ts->plat_data->lowpower_mode & SEC_TS_MODE_SPONGE_SINGLE_TAP)
+			indep |= BIT(OPLUS_GESTURE_SINGLE_TAP);
+	}
+	len = scnprintf(out, sizeof(out), "%x\n", indep);
+	return simple_read_from_buffer(buf, count, ppos, out, len);
+}
+
+static ssize_t oplus_tp_double_tap_indep_write(struct file *file,
+		const char __user *buf, size_t count, loff_t *ppos)
+{
+	struct stm_ts_data *ts = PDE_DATA(file_inode(file));
+	int val = 0;
+
+	if (!ts)
+		return -ENODEV;
+	if (oplus_tp_parse_int(buf, count, &val) < 0)
+		return -EINVAL;
+
+	if (val == 1)
+		val = BIT(OPLUS_GESTURE_DOUBLE_TAP);
+
+	ts->oplus_gesture_indep = val;
+	if (val != 0 && ts->oplus_gesture_enable == 0) {
+		ts->oplus_gesture_enable =
+			((val & BIT(OPLUS_GESTURE_SINGLE_TAP)) &&
+			 !(val & BIT(OPLUS_GESTURE_DOUBLE_TAP))) ? 3 : 1;
+	}
+
+	stm_ts_oplus_apply_gestures(ts);
+
+	return count;
+}
+
+static const struct file_operations oplus_tp_double_tap_indep_fops = {
+	.owner = THIS_MODULE,
+	.read = oplus_tp_double_tap_indep_read,
+	.write = oplus_tp_double_tap_indep_write,
+	.llseek = default_llseek,
+};
+
+static ssize_t oplus_tp_coordinate_read(struct file *file, char __user *buf,
+		size_t count, loff_t *ppos)
+{
+	struct stm_ts_data *ts = PDE_DATA(file_inode(file));
+	char out[96];
+	int len;
+
+	if (!ts)
+		return -ENODEV;
+
+	len = scnprintf(out, sizeof(out),
+			"%u,%d:%d,0:0,0:0,0:0,0:0,0:0,0,0\n",
+			ts->oplus_gesture_type,
+			ts->oplus_gesture_x, ts->oplus_gesture_y);
+	return simple_read_from_buffer(buf, count, ppos, out, len);
+}
+
+static const struct file_operations oplus_tp_coordinate_fops = {
+	.owner = THIS_MODULE,
+	.read = oplus_tp_coordinate_read,
+	.llseek = default_llseek,
+};
+
+static ssize_t oplus_tp_gesture_support_read(struct file *file, char __user *buf,
+		size_t count, loff_t *ppos)
+{
+	char out[32];
+	int len = scnprintf(out, sizeof(out), "%lu,\n",
+			oplus_single_tap ? BIT(OPLUS_GESTURE_SINGLE_TAP) : 0UL);
+
+	return simple_read_from_buffer(buf, count, ppos, out, len);
+}
+
+static const struct file_operations oplus_tp_gesture_support_fops = {
+	.owner = THIS_MODULE,
+	.read = oplus_tp_gesture_support_read,
 	.llseek = default_llseek,
 };
 
@@ -6869,7 +7021,11 @@ static void stm_ts_oplus_tp_proc_init(struct stm_ts_data *ts)
 	proc_create_data("double_tap_enable", 0664, oplus_tp_proc_dir,
 			&oplus_tp_double_tap_fops, ts);
 	proc_create_data("double_tap_enable_indep", 0664, oplus_tp_proc_dir,
-			&oplus_tp_double_tap_fops, ts);
+			&oplus_tp_double_tap_indep_fops, ts);
+	proc_create_data("coordinate", 0444, oplus_tp_proc_dir,
+			&oplus_tp_coordinate_fops, ts);
+	proc_create_data("gesture_support", 0444, oplus_tp_proc_dir,
+			&oplus_tp_gesture_support_fops, ts);
 	proc_create_data("fp_enable", 0664, oplus_tp_proc_dir,
 			&oplus_tp_fp_enable_fops, ts);
 	proc_create_data("game_switch_enable", 0664, oplus_tp_proc_dir,
