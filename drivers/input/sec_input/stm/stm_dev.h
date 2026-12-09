@@ -584,6 +584,10 @@ struct stm_ts_data {
 	struct notifier_block vbus_nb;
 #endif	
 	struct notifier_block stm_input_nb;
+	struct notifier_block panel_nb;
+	struct work_struct panel_lpm_work;
+	atomic_t panel_state_pending;
+	bool lpm_by_panel;
 	struct delayed_work work_print_info;
 	struct delayed_work work_read_functions;
 	struct delayed_work reset_work;
