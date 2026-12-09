@@ -5906,6 +5906,34 @@ void ss_panel_lpm_ctrl(struct samsung_display_driver_data *vdd, int enable)
 
 	mutex_lock(&vdd->panel_lpm.lpm_lock);
 
+	if (lpm_default_fallback) {
+		if (enable && ss_is_panel_lpm(vdd)) {
+			int prev_bl = vdd->panel_lpm.lpm_bl_level;
+
+			ss_lpm_apply_default_params(vdd);
+			if (is_new_lpm_version(vdd)) {
+				mutex_lock(&vdd->panel_lpm.lpm_bl_lock);
+				set_lpm_br_values(vdd);
+				if (vdd->panel_lpm.lpm_bl_level != prev_bl &&
+				    vdd->panel_func.samsung_set_lpm_brightness)
+					vdd->panel_func.samsung_set_lpm_brightness(vdd);
+				mutex_unlock(&vdd->panel_lpm.lpm_bl_lock);
+			}
+			LCD_INFO(vdd, "[Panel LPM][DISPLAY_%d] already in LPM, skip redundant re-entry (lpm_bl: %d)\n",
+				vdd->ndx, vdd->panel_lpm.lpm_bl_level);
+			mutex_unlock(&vdd->panel_lpm.lpm_lock);
+			return;
+		}
+
+		if (!enable && !ss_is_panel_lpm(vdd)) {
+			LCD_INFO(vdd, "[Panel LPM][DISPLAY_%d] already out of LPM, skip redundant exit\n",
+				vdd->ndx);
+			ss_lpm_reset_fallback(vdd);
+			mutex_unlock(&vdd->panel_lpm.lpm_lock);
+			return;
+		}
+	}
+
 	vdd->panel_lpm.during_ctrl = true;
 
 	/* To avoid unexpected ESD detction, Disable ESD irq before cmd tx related with lpm */
@@ -5968,7 +5996,7 @@ void ss_panel_lpm_ctrl(struct samsung_display_driver_data *vdd, int enable)
 			*/
 			if(!SS_IS_CMDS_NULL(ss_get_cmds(vdd, TX_FD_OFF)) && !vdd->dtsi_data.lpm_swire_delay)
 				usleep_range(34*1000, 34*1000);
-		} else {
+		} else if (!lpm_default_fallback || !vdd->display_on) {
 			/* The display_on cmd will be sent on next commit */
 			vdd->display_status_dsi.wait_disp_on = true;
 			vdd->display_status_dsi.wait_actual_disp_on = true;
@@ -6045,7 +6073,7 @@ void ss_panel_lpm_ctrl(struct samsung_display_driver_data *vdd, int enable)
 			*/
 			if(!SS_IS_CMDS_NULL(ss_get_cmds(vdd, TX_FD_ON)) && !vdd->dtsi_data.lpm_swire_delay)
 				usleep_range(34*1000, 34*1000);
-		} else {
+		} else if (!lpm_default_fallback || !vdd->display_on) {
 			/* The display_on cmd will be sent on next commit */
 			vdd->display_status_dsi.wait_disp_on = true;
 			vdd->display_status_dsi.wait_actual_disp_on = true;
