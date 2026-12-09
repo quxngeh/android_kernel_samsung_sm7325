@@ -4635,6 +4635,7 @@ static ssize_t ss_finger_hbm_updated_show(struct device *dev,
 #define OPLUS_DISPLAY_FOD_BL_LEVEL	639
 
 static struct kobject *oplus_display_kobj;
+static unsigned int oplus_aod_light_mode;
 
 static void oplus_display_fod_set(struct samsung_display_driver_data *vdd,
 		bool enable)
@@ -4694,8 +4695,7 @@ static ssize_t oplus_dimlayer_bl_en_show(struct kobject *kobj,
 	return sprintf(buf, "%d\n", vdd->finger_mask);
 }
 
-static ssize_t oplus_dimlayer_bl_en_store(struct kobject *kobj,
-		struct kobj_attribute *attr, const char *buf, size_t size)
+static ssize_t oplus_display_fod_store_common(const char *buf, size_t size)
 {
 	struct samsung_display_driver_data *vdd;
 	int value = oplus_display_fod_parse(&vdd, buf);
@@ -4712,22 +4712,16 @@ static ssize_t oplus_dimlayer_bl_en_store(struct kobject *kobj,
 	return size;
 }
 
+static ssize_t oplus_dimlayer_bl_en_store(struct kobject *kobj,
+		struct kobj_attribute *attr, const char *buf, size_t size)
+{
+	return oplus_display_fod_store_common(buf, size);
+}
+
 static ssize_t oplus_notify_fppress_store(struct kobject *kobj,
 		struct kobj_attribute *attr, const char *buf, size_t size)
 {
-	struct samsung_display_driver_data *vdd;
-	int value = oplus_display_fod_parse(&vdd, buf);
-
-	if (value < 0)
-		return value;
-
-	if (!vdd->support_optical_fingerprint) {
-		LCD_ERR(vdd, "optical fingerprint not supported\n");
-		return size;
-	}
-
-	oplus_display_fod_set(vdd, value > 0);
-	return size;
+	return oplus_display_fod_store_common(buf, size);
 }
 
 static ssize_t oplus_hbm_mode_show(struct kobject *kobj,
@@ -4742,6 +4736,105 @@ static ssize_t oplus_hbm_mode_show(struct kobject *kobj,
 		vdd->br_info.common_br.finger_mask_hbm_on ? 1 : 0);
 }
 
+static ssize_t oplus_hbm_store(struct kobject *kobj,
+		struct kobj_attribute *attr, const char *buf, size_t size)
+{
+	return oplus_display_fod_store_common(buf, size);
+}
+
+static ssize_t oplus_aod_light_mode_show(struct kobject *kobj,
+		struct kobj_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%u\n", oplus_aod_light_mode);
+}
+
+static ssize_t oplus_aod_light_mode_store(struct kobject *kobj,
+		struct kobj_attribute *attr, const char *buf, size_t size)
+{
+	struct samsung_display_driver_data *vdd;
+	int value = oplus_display_fod_parse(&vdd, buf);
+
+	if (value < 0)
+		return value;
+
+	oplus_aod_light_mode = value ? 1 : 0;
+
+	if (vdd->panel_lpm.is_support && ss_is_panel_lpm(vdd) &&
+			!vdd->br_info.common_br.finger_mask_hbm_on) {
+		mutex_lock(&vdd->panel_lpm.lpm_lock);
+		mutex_lock(&vdd->panel_lpm.lpm_bl_lock);
+		if (vdd->panel_lpm.ver != LPM_VER1) {
+			vdd->panel_lpm.ver = LPM_VER1;
+			vdd->panel_lpm.mode = HLPM_MODE_ON;
+			vdd->panel_lpm.origin_mode = HLPM_MODE_ON;
+		}
+		vdd->panel_lpm.lpm_bl_level =
+			oplus_aod_light_mode ? LPM_10NIT : LPM_60NIT;
+		if (vdd->panel_func.samsung_set_lpm_brightness)
+			vdd->panel_func.samsung_set_lpm_brightness(vdd);
+		mutex_unlock(&vdd->panel_lpm.lpm_bl_lock);
+		mutex_unlock(&vdd->panel_lpm.lpm_lock);
+	}
+
+	LCD_INFO(vdd, "[OPLUS_DISPLAY] aod_light_mode=%u\n",
+		oplus_aod_light_mode);
+	return size;
+}
+
+static ssize_t oplus_max_brightness_show(struct kobject *kobj,
+		struct kobj_attribute *attr, char *buf)
+{
+	struct samsung_display_driver_data *vdd = ss_get_vdd(PRIMARY_DISPLAY_NDX);
+	struct dsi_panel *panel;
+
+	if (IS_ERR_OR_NULL(vdd))
+		return sprintf(buf, "255\n");
+
+	panel = GET_DSI_PANEL(vdd);
+	return sprintf(buf, "%u\n", panel ? panel->bl_config.bl_max_level : 255);
+}
+
+static ssize_t oplus_power_status_show(struct kobject *kobj,
+		struct kobj_attribute *attr, char *buf)
+{
+	struct samsung_display_driver_data *vdd = ss_get_vdd(PRIMARY_DISPLAY_NDX);
+	struct dsi_panel *panel;
+
+	if (IS_ERR_OR_NULL(vdd))
+		return sprintf(buf, "kernel power :0\n");
+
+	panel = GET_DSI_PANEL(vdd);
+	return sprintf(buf, "kernel power :%d\n", panel ? panel->power_mode : 0);
+}
+
+static ssize_t oplus_panel_id_show(struct kobject *kobj,
+		struct kobj_attribute *attr, char *buf)
+{
+	struct samsung_display_driver_data *vdd = ss_get_vdd(PRIMARY_DISPLAY_NDX);
+
+	if (IS_ERR_OR_NULL(vdd))
+		return sprintf(buf, "0x000000\n");
+
+	return sprintf(buf, "0x%06x\n", vdd->manufacture_id_dsi);
+}
+
+static ssize_t oplus_panel_serial_number_show(struct kobject *kobj,
+		struct kobj_attribute *attr, char *buf)
+{
+	struct samsung_display_driver_data *vdd = ss_get_vdd(PRIMARY_DISPLAY_NDX);
+	char serial[40];
+	int i, pos = 0;
+
+	if (IS_ERR_OR_NULL(vdd))
+		return sprintf(buf, "Get panel serial number: 0\n");
+
+	for (i = 0; i < 16; i++)
+		pos += scnprintf(serial + pos, sizeof(serial) - pos, "%02X",
+				vdd->octa_id_dsi[i]);
+
+	return sprintf(buf, "Get panel serial number: %s\n", serial);
+}
+
 static struct kobj_attribute oplus_dimlayer_bl_en_attr =
 	__ATTR(dimlayer_bl_en, 0664, oplus_dimlayer_bl_en_show,
 			oplus_dimlayer_bl_en_store);
@@ -4749,11 +4842,34 @@ static struct kobj_attribute oplus_notify_fppress_attr =
 	__ATTR(notify_fppress, 0664, NULL, oplus_notify_fppress_store);
 static struct kobj_attribute oplus_hbm_mode_attr =
 	__ATTR(hbm_mode, 0664, oplus_hbm_mode_show, NULL);
+static struct kobj_attribute oplus_hbm_attr =
+	__ATTR(hbm, 0664, oplus_hbm_mode_show, oplus_hbm_store);
+static struct kobj_attribute oplus_dimlayer_hbm_attr =
+	__ATTR(dimlayer_hbm, 0664, oplus_dimlayer_bl_en_show,
+			oplus_dimlayer_bl_en_store);
+static struct kobj_attribute oplus_aod_light_mode_attr =
+	__ATTR(aod_light_mode_set, 0664, oplus_aod_light_mode_show,
+			oplus_aod_light_mode_store);
+static struct kobj_attribute oplus_max_brightness_attr =
+	__ATTR(max_brightness, 0444, oplus_max_brightness_show, NULL);
+static struct kobj_attribute oplus_power_status_attr =
+	__ATTR(power_status, 0444, oplus_power_status_show, NULL);
+static struct kobj_attribute oplus_panel_id_attr =
+	__ATTR(panel_id, 0444, oplus_panel_id_show, NULL);
+static struct kobj_attribute oplus_panel_serial_number_attr =
+	__ATTR(panel_serial_number, 0444, oplus_panel_serial_number_show, NULL);
 
 static struct attribute *oplus_display_attrs[] = {
 	&oplus_dimlayer_bl_en_attr.attr,
 	&oplus_notify_fppress_attr.attr,
 	&oplus_hbm_mode_attr.attr,
+	&oplus_hbm_attr.attr,
+	&oplus_dimlayer_hbm_attr.attr,
+	&oplus_aod_light_mode_attr.attr,
+	&oplus_max_brightness_attr.attr,
+	&oplus_power_status_attr.attr,
+	&oplus_panel_id_attr.attr,
+	&oplus_panel_serial_number_attr.attr,
 	NULL,
 };
 

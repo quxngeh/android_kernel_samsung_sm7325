@@ -1,3 +1,4 @@
+#include <linux/proc_fs.h>
 #include "stm_dev.h"
 #include "stm_reg.h"
 
@@ -6681,6 +6682,210 @@ struct sec_cmd sec_cmds[] = {
 	{SEC_CMD("not_support_cmd", not_support_cmd),},
 };
 
+/*
+ * Oplus /proc/touchpanel compat bridge for ColorOS touch/AOD/game HALs.
+ */
+static struct proc_dir_entry *oplus_tp_proc_dir;
+static u8 oplus_tp_game_mode;
+
+static ssize_t oplus_tp_read_bool(char __user *buf, size_t count,
+		loff_t *ppos, bool val)
+{
+	char out[4];
+	int len = scnprintf(out, sizeof(out), "%d\n", val ? 1 : 0);
+
+	return simple_read_from_buffer(buf, count, ppos, out, len);
+}
+
+static int oplus_tp_parse_int(const char __user *buf, size_t count, int *val)
+{
+	char kbuf[16];
+	size_t n = min(count, sizeof(kbuf) - 1);
+
+	if (!n)
+		return -EINVAL;
+	if (copy_from_user(kbuf, buf, n))
+		return -EFAULT;
+	kbuf[n] = '\0';
+
+	return kstrtoint(strim(kbuf), 0, val);
+}
+
+static ssize_t oplus_tp_double_tap_read(struct file *file, char __user *buf,
+		size_t count, loff_t *ppos)
+{
+	struct stm_ts_data *ts = PDE_DATA(file_inode(file));
+
+	if (!ts)
+		return -ENODEV;
+
+	return oplus_tp_read_bool(buf, count, ppos,
+		!!(ts->plat_data->lowpower_mode & SEC_TS_MODE_SPONGE_DOUBLETAP_TO_WAKEUP));
+}
+
+static ssize_t oplus_tp_double_tap_write(struct file *file,
+		const char __user *buf, size_t count, loff_t *ppos)
+{
+	struct stm_ts_data *ts = PDE_DATA(file_inode(file));
+	int val = 0;
+
+	if (!ts)
+		return -ENODEV;
+	if (oplus_tp_parse_int(buf, count, &val) < 0)
+		return -EINVAL;
+
+	if (val)
+		ts->plat_data->lowpower_mode |= SEC_TS_MODE_SPONGE_DOUBLETAP_TO_WAKEUP;
+	else
+		ts->plat_data->lowpower_mode &= ~SEC_TS_MODE_SPONGE_DOUBLETAP_TO_WAKEUP;
+
+	input_info(true, &ts->client->dev, "%s: %s, %02X\n",
+			__func__, val ? "on" : "off", ts->plat_data->lowpower_mode);
+
+	if (ts->probe_done)
+		stm_ts_set_custom_library(ts);
+
+	return count;
+}
+
+static const struct file_operations oplus_tp_double_tap_fops = {
+	.owner = THIS_MODULE,
+	.read = oplus_tp_double_tap_read,
+	.write = oplus_tp_double_tap_write,
+	.llseek = default_llseek,
+};
+
+static ssize_t oplus_tp_fp_enable_read(struct file *file, char __user *buf,
+		size_t count, loff_t *ppos)
+{
+	struct stm_ts_data *ts = PDE_DATA(file_inode(file));
+
+	if (!ts)
+		return -ENODEV;
+
+	return oplus_tp_read_bool(buf, count, ppos,
+		!!(ts->plat_data->lowpower_mode & SEC_TS_MODE_SPONGE_PRESS));
+}
+
+static ssize_t oplus_tp_fp_enable_write(struct file *file,
+		const char __user *buf, size_t count, loff_t *ppos)
+{
+	struct stm_ts_data *ts = PDE_DATA(file_inode(file));
+	int val = 0;
+
+	if (!ts)
+		return -ENODEV;
+	if (oplus_tp_parse_int(buf, count, &val) < 0)
+		return -EINVAL;
+	if (!ts->plat_data->support_fod)
+		return count;
+
+	if (val)
+		ts->plat_data->lowpower_mode |= SEC_TS_MODE_SPONGE_PRESS;
+	else
+		ts->plat_data->lowpower_mode &= ~SEC_TS_MODE_SPONGE_PRESS;
+
+	input_info(true, &ts->client->dev, "%s: %s, %02X\n",
+			__func__, val ? "on" : "off", ts->plat_data->lowpower_mode);
+
+#if IS_ENABLED(CONFIG_INPUT_SEC_SECURE_TOUCH)
+#if IS_ENABLED(CONFIG_GH_RM_DRV)
+	if (atomic_read(&ts->trusted_touch_enabled))
+		return count;
+#endif
+#endif
+	mutex_lock(&ts->modechange);
+	if (!ts->plat_data->enabled && !ts->plat_data->lowpower_mode &&
+			!ts->plat_data->pocket_mode && !ts->plat_data->ed_enable &&
+			!ts->plat_data->fod_lp_mode) {
+		if (device_may_wakeup(&ts->client->dev) &&
+				ts->plat_data->power_state == SEC_INPUT_STATE_LPM)
+			disable_irq_wake(ts->client->irq);
+		ts->plat_data->stop_device(ts);
+	} else {
+		stm_ts_set_custom_library(ts);
+		stm_ts_set_press_property(ts);
+		stm_ts_set_fod_finger_merge(ts);
+	}
+	mutex_unlock(&ts->modechange);
+
+	return count;
+}
+
+static const struct file_operations oplus_tp_fp_enable_fops = {
+	.owner = THIS_MODULE,
+	.read = oplus_tp_fp_enable_read,
+	.write = oplus_tp_fp_enable_write,
+	.llseek = default_llseek,
+};
+
+static ssize_t oplus_tp_game_switch_read(struct file *file, char __user *buf,
+		size_t count, loff_t *ppos)
+{
+	return oplus_tp_read_bool(buf, count, ppos, !!oplus_tp_game_mode);
+}
+
+static ssize_t oplus_tp_game_switch_write(struct file *file,
+		const char __user *buf, size_t count, loff_t *ppos)
+{
+	struct stm_ts_data *ts = PDE_DATA(file_inode(file));
+	int val = 0;
+	u8 reg[3] = { STM_TS_CMD_SET_FUNCTION_ONOFF,
+		      STM_TS_CMD_FUNCTION_SET_GAME_MODE, 0 };
+
+	if (!ts)
+		return -ENODEV;
+	if (oplus_tp_parse_int(buf, count, &val) < 0)
+		return -EINVAL;
+
+	oplus_tp_game_mode = val ? 1 : 0;
+	reg[2] = oplus_tp_game_mode;
+
+	if (ts->probe_done && ts->plat_data->enabled)
+		ts->stm_ts_write(ts, reg, 3, NULL, 0);
+
+	return count;
+}
+
+static const struct file_operations oplus_tp_game_switch_fops = {
+	.owner = THIS_MODULE,
+	.read = oplus_tp_game_switch_read,
+	.write = oplus_tp_game_switch_write,
+	.llseek = default_llseek,
+};
+
+static void stm_ts_oplus_tp_proc_init(struct stm_ts_data *ts)
+{
+	if (oplus_tp_proc_dir)
+		return;
+
+	oplus_tp_proc_dir = proc_mkdir("touchpanel", NULL);
+	if (!oplus_tp_proc_dir) {
+		input_err(true, &ts->client->dev,
+				"%s: failed to create /proc/touchpanel\n", __func__);
+		return;
+	}
+
+	proc_create_data("double_tap_enable", 0664, oplus_tp_proc_dir,
+			&oplus_tp_double_tap_fops, ts);
+	proc_create_data("double_tap_enable_indep", 0664, oplus_tp_proc_dir,
+			&oplus_tp_double_tap_fops, ts);
+	proc_create_data("fp_enable", 0664, oplus_tp_proc_dir,
+			&oplus_tp_fp_enable_fops, ts);
+	proc_create_data("game_switch_enable", 0664, oplus_tp_proc_dir,
+			&oplus_tp_game_switch_fops, ts);
+
+	input_info(true, &ts->client->dev, "created /proc/touchpanel compat nodes\n");
+}
+
+static void stm_ts_oplus_tp_proc_remove(void)
+{
+	if (oplus_tp_proc_dir) {
+		proc_remove(oplus_tp_proc_dir);
+		oplus_tp_proc_dir = NULL;
+	}
+}
+
 int stm_ts_fn_init(struct stm_ts_data *ts)
 {
 	int retval = 0;
@@ -6767,6 +6972,7 @@ int stm_ts_fn_init(struct stm_ts_data *ts)
 	ts->sec.sysfs_functions->sec_tsp_prox_power_off_store = prox_power_off_store;
 	ts->sec.sysfs_functions->dualscreen_policy_store = dualscreen_policy_store;
 #endif
+	stm_ts_oplus_tp_proc_init(ts);
 	return 0;
 
 exit:
@@ -6776,6 +6982,8 @@ exit:
 void stm_ts_fn_remove(struct stm_ts_data *ts)
 {
 	input_err(true, &ts->client->dev, "%s\n", __func__);
+
+	stm_ts_oplus_tp_proc_remove();
 
 #if IS_ENABLED(CONFIG_TOUCHSCREEN_DUAL_FOLDABLE)
 	ts->sec.sysfs_functions->sec_tsp_support_feature_show = NULL;
