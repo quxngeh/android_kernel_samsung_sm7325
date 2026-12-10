@@ -31,7 +31,7 @@ __visible_for_testing int dc_vib_on(struct dc_vib_drvdata *ddata)
 		return 0;
 	if (ddata->pdata->regulator) {
 		is_enabled = regulator_is_enabled(ddata->pdata->regulator);
-		pr_info("%s: regulator on, is_enabled(%d)\n",
+		pr_debug("%s: regulator on, is_enabled(%d)\n",
 				__func__, is_enabled);
 		if (!is_enabled)
 			ret = regulator_enable(ddata->pdata->regulator);
@@ -39,7 +39,7 @@ __visible_for_testing int dc_vib_on(struct dc_vib_drvdata *ddata)
 			pr_err("%s: regulator_enable err %d\n", __func__, ret);
 	}
 	if (gpio_is_valid(ddata->pdata->gpio_en)) {
-		pr_info("%s: gpio on\n", __func__);
+		pr_debug("%s: gpio on\n", __func__);
 		gpio_direction_output(ddata->pdata->gpio_en, 1);
 	}
 	ddata->running = true;
@@ -56,12 +56,12 @@ __visible_for_testing int dc_vib_off(struct dc_vib_drvdata *ddata)
 	if (!ddata->running)
 		return 0;
 	if (gpio_is_valid(ddata->pdata->gpio_en)) {
-		pr_info("%s: gpio off\n", __func__);
+		pr_debug("%s: gpio off\n", __func__);
 		gpio_direction_output(ddata->pdata->gpio_en, 0);
 	}
 	if (ddata->pdata->regulator) {
 		is_enabled = regulator_is_enabled(ddata->pdata->regulator);
-		pr_info("%s: regulator off, is_enabled(%d)\n",
+		pr_debug("%s: regulator off, is_enabled(%d)\n",
 				__func__, is_enabled);
 		if (is_enabled)
 			ret = regulator_disable(ddata->pdata->regulator);

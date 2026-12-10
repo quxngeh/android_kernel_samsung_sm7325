@@ -473,7 +473,7 @@ ssize_t get_cmoffset_dump(struct stm_ts_data *ts, char *buf, u8 position)
 static ssize_t stm_ts_tsp_cmoffset_read(struct file *file, char __user *buf,
 					size_t len, loff_t *offset)
 {
-	pr_info("[sec_input] %s called offset:%d\n", __func__, (int)*offset);
+	pr_debug("[sec_input] %s called offset:%d\n", __func__, (int)*offset);
 	return stm_ts_tsp_cmoffset_all_read(file, buf, len, offset);
 }
 

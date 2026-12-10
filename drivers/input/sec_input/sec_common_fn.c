@@ -142,7 +142,7 @@ static void sec_input_handler_wait_resume_work(struct work_struct *work)
 	}
 
 	if (desc && desc->action && desc->action->thread_fn) {
-		input_info(true, pdata->dev, "%s: run irq thread\n", __func__);
+		input_dbg(true, pdata->dev, "%s: run irq thread\n", __func__);
 		desc->action->thread_fn(irq, desc->action->dev_id);
 	}
 out:
@@ -151,7 +151,7 @@ out:
 
 	while (desc->depth > 0) {
 		enable_irq(irq);
-		input_info(true, pdata->dev, "%s: depth: %d\n", __func__, desc->depth);
+		input_dbg(true, pdata->dev, "%s: depth: %d\n", __func__, desc->depth);
 	}
 }
 
@@ -276,7 +276,7 @@ int sec_input_set_temperature(struct device *dev, int state)
 		}
 
 		pdata->tsp_temperature_data = temperature_data;
-		input_info(true, dev, "%s set temperature:%u\n", __func__, temperature_data);
+		input_dbg(true, dev, "%s set temperature:%u\n", __func__, temperature_data);
 	} else {
 		input_dbg(true, dev, "%s skip temperature:%u\n", __func__, temperature_data);
 	}
@@ -295,7 +295,7 @@ void sec_input_set_grip_type(struct device *dev, u8 set_type)
 		return;
 	}
 
-	input_info(true, dev, "%s: re-init grip(%d), edh:%d, edg:%d, lan:%d\n", __func__,
+	input_dbg(true, dev, "%s: re-init grip(%d), edh:%d, edg:%d, lan:%d\n", __func__,
 			set_type, pdata->grip_data.edgehandler_direction,
 			pdata->grip_data.edge_range, pdata->grip_data.landscape_mode);
 
@@ -575,7 +575,7 @@ void sec_input_proximity_report(struct device *dev, int data)
 	if (!(pdata->ed_enable || pdata->pocket_mode))
 		return;
 
-	input_info(true, dev, "%s: PROX(%d)\n", __func__, data);
+	input_dbg(true, dev, "%s: PROX(%d)\n", __func__, data);
 	input_report_abs(pdata->input_dev_proximity, ABS_MT_CUSTOM, data);
 	input_sync(pdata->input_dev_proximity);
 }
@@ -621,7 +621,7 @@ void sec_input_gesture_report(struct device *dev, int id, int x, int y)
 #if IS_ENABLED(CONFIG_SAMSUNG_PRODUCT_SHIP)
 	input_info(true, dev, "%s: %s: %d\n", __func__, buff, pdata->gesture_id);
 #else
-	input_info(true, dev, "%s: %s: %d, %d, %d\n",
+	input_dbg(true, dev, "%s: %s: %d, %d, %d\n",
 			__func__, buff, pdata->gesture_id, pdata->gesture_x, pdata->gesture_y);
 #endif
 }
@@ -702,7 +702,7 @@ static void sec_input_coord_log(struct device *dev, u8 t_id, int action)
 				pdata->coord[t_id].max_strength, pdata->coord[t_id].hover_id_num,
 				pdata->coord[t_id].freq_id);
 #else
-		input_info(true, dev,
+		input_dbg(true, dev,
 				"[P] tID:%d.%d z:%d major:%d minor:%d loc:%s tc:%d type:%X noise:(%x,%d%d), nlvl:%d, maxS:%d, hid:%d, fid:%d\n",
 				t_id, (pdata->input_dev->mt->trkid - 1) & TRKID_MAX,
 				pdata->coord[t_id].z, pdata->coord[t_id].major,
@@ -727,7 +727,7 @@ static void sec_input_coord_log(struct device *dev, u8 t_id, int action)
 				pdata->coord[t_id].noise_level, pdata->coord[t_id].max_strength,
 				pdata->coord[t_id].hover_id_num, pdata->coord[t_id].freq_id);
 #else
-		input_info(true, dev,
+		input_dbg(true, dev,
 				"[M] tID:%d.%d z:%d major:%d minor:%d loc:%s tc:%d type:%X noise:(%x,%d%d), nlvl:%d, maxS:%d, hid:%d, fid:%d\n",
 				t_id, pdata->input_dev->mt->trkid & TRKID_MAX, pdata->coord[t_id].z,
 				pdata->coord[t_id].major, pdata->coord[t_id].minor,
@@ -753,7 +753,7 @@ static void sec_input_coord_log(struct device *dev, u8 t_id, int action)
 				pdata->coord[t_id].max_strength, pdata->coord[t_id].hover_id_num,
 				pdata->coord[t_id].freq_id);
 #else
-		input_info(true, dev,
+		input_dbg(true, dev,
 				"[R%s] tID:%d loc:%s dd:%d,%d mc:%d tc:%d p:%d noise:(%x,%d%d) nlvl:%d, maxS:%d, hid:%d, fid:%d\n",
 				action == SEC_TS_COORDINATE_ACTION_FORCE_RELEASE ? "A" : "",
 				t_id, pdata->location,
@@ -819,7 +819,7 @@ void sec_input_coord_event_fill_slot(struct device *dev, int t_id)
 	if ((pdata->coord[t_id].action == SEC_TS_COORDINATE_ACTION_PRESS)
 			|| (pdata->coord[t_id].action == SEC_TS_COORDINATE_ACTION_MOVE)) {
 		if (pdata->coord[t_id].ttype != pdata->prev_coord[t_id].ttype) {
-			input_info(true, dev, "%s : tID:%d ttype(%x->%x)\n",
+			input_dbg(true, dev, "%s : tID:%d ttype(%x->%x)\n",
 					__func__, pdata->coord[t_id].id,
 					pdata->prev_coord[t_id].ttype, pdata->coord[t_id].ttype);
 		}

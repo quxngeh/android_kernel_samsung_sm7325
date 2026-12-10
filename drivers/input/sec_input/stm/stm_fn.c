@@ -24,7 +24,7 @@ int stm_ts_set_custom_library(struct stm_ts_data *ts)
 		force_fod_enable = SEC_TS_MODE_SPONGE_PRESS;
 #endif
 
-	input_err(true, &ts->client->dev, "%s: Sponge (0x%02x)%s\n",
+	input_dbg(true, &ts->client->dev, "%s: Sponge (0x%02x)%s\n",
 			__func__, ts->plat_data->lowpower_mode,
 			force_fod_enable ? ", force fod enable" : "");
 
@@ -1102,7 +1102,7 @@ void stm_ts_set_cover_type(struct stm_ts_data *ts, bool enable)
 	u8 cover_cmd;
 	u8 data[2] = { 0 };
 
-	input_info(true, &ts->client->dev, "%s: %d\n", __func__, ts->plat_data->cover_type);
+	input_dbg(true, &ts->client->dev, "%s: %d\n", __func__, ts->plat_data->cover_type);
 
 	cover_cmd = sec_input_check_cover_type(&ts->client->dev) & 0xFF;
 
@@ -1180,7 +1180,7 @@ int stm_ts_set_fod_rect(struct stm_ts_data *ts)
 	u8 data[10] = {0x4b, 0};
 	int ret, i;
 
-	input_info(true, &ts->client->dev, "%s: l:%d, t:%d, r:%d, b:%d\n",
+	input_dbg(true, &ts->client->dev, "%s: l:%d, t:%d, r:%d, b:%d\n",
 		__func__, ts->plat_data->fod_data.rect_data[0], ts->plat_data->fod_data.rect_data[1],
 		ts->plat_data->fod_data.rect_data[2], ts->plat_data->fod_data.rect_data[3]);
 
@@ -1832,7 +1832,7 @@ void stm_chk_tsp_ic_status(struct stm_ts_data *ts, int call_pos)
 		}
 	}
 
-	input_info(true, &ts->client->dev, "%s: END  : pos[%d] power_state[0x%X] lowpower_flag[0x%X]\n",
+	input_dbg(true, &ts->client->dev, "%s: END  : pos[%d] power_state[0x%X] lowpower_flag[0x%X]\n",
 					__func__, call_pos, ts->plat_data->power_state, ts->plat_data->lowpower_mode);
 
 	mutex_unlock(&ts->status_mutex);

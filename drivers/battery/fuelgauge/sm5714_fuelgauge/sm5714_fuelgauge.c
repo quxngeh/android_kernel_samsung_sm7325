@@ -197,7 +197,7 @@ static void sm5714_dump_all(struct sm5714_fuelgauge_data* fuelgauge) {
 			val = sm5714_read_word(fuelgauge->i2c, sm5714_regs[i]);
 			sprintf(temp_buf+strlen(temp_buf), "%02x:%04x,", sm5714_regs[i], val);
 		}
-		pr_info("[sm5714_fg_all_regs] %s\n", temp_buf);
+		pr_debug("[sm5714_fg_all_regs] %s\n", temp_buf);
 		memset(temp_buf, 0x0, sizeof(temp_buf));
 		sm5714_fg_debug_print++;
 		break;
@@ -207,7 +207,7 @@ static void sm5714_dump_all(struct sm5714_fuelgauge_data* fuelgauge) {
 			val = sm5714_fg_read_sram(fuelgauge, sm5714_srams[i]);
 			sprintf(temp_buf+strlen(temp_buf), "%02x:%04x,", sm5714_srams[i], val);
 		}
-		pr_info("[sm5714_fg_all_srams_1] %s\n", temp_buf);
+		pr_debug("[sm5714_fg_all_srams_1] %s\n", temp_buf);
 		memset(temp_buf, 0x0, sizeof(temp_buf));
 		sm5714_fg_debug_print++;
 		break;
@@ -217,7 +217,7 @@ static void sm5714_dump_all(struct sm5714_fuelgauge_data* fuelgauge) {
 			val = sm5714_fg_read_sram(fuelgauge, sm5714_srams[i]);
 			sprintf(temp_buf+strlen(temp_buf), "%02x:%04x,", sm5714_srams[i], val);
 		}
-		pr_info("[sm5714_fg_all_srams_2] %s\n", temp_buf);
+		pr_debug("[sm5714_fg_all_srams_2] %s\n", temp_buf);
 		memset(temp_buf, 0x0, sizeof(temp_buf));
 		sm5714_fg_debug_print++;
 		break;
@@ -227,7 +227,7 @@ static void sm5714_dump_all(struct sm5714_fuelgauge_data* fuelgauge) {
 			val = sm5714_fg_read_sram(fuelgauge, sm5714_srams[i]);
 			sprintf(temp_buf+strlen(temp_buf), "%02x:%04x,", sm5714_srams[i], val);
 		}
-		pr_info("[sm5714_fg_all_srams_3] %s\n", temp_buf);
+		pr_debug("[sm5714_fg_all_srams_3] %s\n", temp_buf);
 		memset(temp_buf, 0x0, sizeof(temp_buf));
 		sm5714_fg_debug_print++;
 		break;
@@ -237,7 +237,7 @@ static void sm5714_dump_all(struct sm5714_fuelgauge_data* fuelgauge) {
 			val = sm5714_fg_read_sram(fuelgauge, sm5714_srams[i]);
 			sprintf(temp_buf+strlen(temp_buf), "%02x:%04x,", sm5714_srams[i], val);
 		}
-		pr_info("[sm5714_fg_all_srams_4] %s\n", temp_buf);
+		pr_debug("[sm5714_fg_all_srams_4] %s\n", temp_buf);
 		memset(temp_buf, 0x0, sizeof(temp_buf));
 		sm5714_fg_debug_print=0;
 		break;
@@ -495,7 +495,7 @@ static int sm5714_get_asoc(struct sm5714_fuelgauge_data *fuelgauge)
 	pre_soh = sm5714_fg_read_sram(fuelgauge, SM5714_FG_ADDR_SRAM_USER_RESERV_2);
 	c_flag = sm5714_fg_read_sram(fuelgauge, SM5714_FG_ADDR_SRAM_SOC_CYCLE);
 
-	pr_info("%s : asoc = %d, ic_soh = 0x%x, pre = 0x%x, cycle = %d, t = %d \n", __func__, fuelgauge->info.soh, soh, pre_soh, c_flag, fuelgauge->info.temperature);
+	pr_debug("%s : asoc = %d, ic_soh = 0x%x, pre = 0x%x, cycle = %d, t = %d \n", __func__, fuelgauge->info.soh, soh, pre_soh, c_flag, fuelgauge->info.temperature);
 
     soh = soh * 100 / 2048;
 
@@ -565,7 +565,7 @@ static void sm5714_vbatocv_check(struct sm5714_fuelgauge_data *fuelgauge)
 					sm5714_fg_write_sram(fuelgauge, SM5714_FG_ADDR_SRAM_RS_MAX, (fuelgauge->info.rs_value[0]<<1)+5);
 				}
 			} else {
-				pr_info("%s: mode change to mix RS auto mode\n", __func__);
+				pr_debug("%s: mode change to mix RS auto mode\n", __func__);
 				sm5714_fg_write_sram(fuelgauge, SM5714_FG_ADDR_SRAM_RS_MAX, 0x3800);
 			}
 		} else { /* voltage mode with 3.25V, VEMPTY_MODE_HW mode */
@@ -583,7 +583,7 @@ static void sm5714_vbatocv_check(struct sm5714_fuelgauge_data *fuelgauge)
 					sm5714_fg_write_sram(fuelgauge, SM5714_FG_ADDR_SRAM_RS_MAX, (fuelgauge->info.rs_value[0]<<1)+5);
 				}
 			} else {
-				pr_info("%s: mode change to mix RS auto mode\n", __func__);
+				pr_debug("%s: mode change to mix RS auto mode\n", __func__);
 				sm5714_fg_write_sram(fuelgauge, SM5714_FG_ADDR_SRAM_RS_MAX, 0x3800);
 			}
 		}
@@ -1272,11 +1272,11 @@ unsigned int sm5714_get_soc(struct sm5714_fuelgauge_data *fuelgauge)
 	if (fuelgauge->info.volt_alert_flag && (fuelgauge->info.temperature < -100)) {
 		pr_info("%s: volt_alert_flag is TRUE!!!! SOC make force ZERO!!!!\n", __func__);
 		fuelgauge->info.batt_soc = 0;
-		pr_info("%s: batt_soc = %d, soc = %d, ret = 0x%x\n", __func__, fuelgauge->info.batt_soc, soc, ret);
+		pr_debug("%s: batt_soc = %d, soc = %d, ret = 0x%x\n", __func__, fuelgauge->info.batt_soc, soc, ret);
 		return 0;
 	} else {
 		fuelgauge->info.batt_soc = soc;
-		pr_info("%s: batt_soc = %d, soc = %d, ret = 0x%x\n", __func__, fuelgauge->info.batt_soc, soc, ret);
+		pr_debug("%s: batt_soc = %d, soc = %d, ret = 0x%x\n", __func__, fuelgauge->info.batt_soc, soc, ret);
 	}
 
 	return soc;
@@ -1317,7 +1317,7 @@ static void sm5714_update_all_value(struct sm5714_fuelgauge_data *fuelgauge)
 	/* soc */
 	sm5714_get_soc(fuelgauge);
 
-	pr_info("%s: chg_h=%d, chg_f=%d, chg_s=%d, is_chg=%d, ta_exist=%d, "
+	pr_debug("%s: chg_h=%d, chg_f=%d, chg_s=%d, is_chg=%d, ta_exist=%d, "
 		"v=%d, v_avg=%d, i=%d, i_avg=%d, ocv=%d, fg_t=%d, b_t=%d, cycle=%d, soc=%d\n",
 		__func__, fuelgauge->info.flag_charge_health, fuelgauge->info.flag_full_charge,
 		fuelgauge->info.flag_chg_status, fuelgauge->is_charging, fuelgauge->ta_exist,
@@ -1642,7 +1642,7 @@ static void sm5714_fg_get_scaled_capacity(
 		0 : ((val->intval - fuelgauge->pdata->capacity_min) * 1000 /
 		(fuelgauge->capacity_max - fuelgauge->pdata->capacity_min));
 
-	pr_info("%s: scaled capacity (%d.%d)\n",
+	pr_debug("%s: scaled capacity (%d.%d)\n",
 		__func__, val->intval/10, val->intval%10);
 }
 
@@ -1836,7 +1836,7 @@ static int sm5714_fg_get_property(struct power_supply *psy,
 	union power_supply_propval value;
 */
 
-	pr_info("%s: psp = 0x%x\n", __func__, psp);
+	pr_debug("%s: psp = 0x%x\n", __func__, psp);
 	switch ((int)psp) {
 	/* Cell voltage (VCELL, mV) */
 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:

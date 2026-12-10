@@ -883,7 +883,7 @@ void sec_cmd_send_event_to_user(struct sec_cmd_data *data, char *test, char *res
 	}
 	strncat(sresult, eol, 1);
 
-	pr_info("%s: %s %s: time:%s, feature:%s, test:%s, result:%s\n",
+	pr_debug("%s: %s %s: time:%s, feature:%s, test:%s, result:%s\n",
 			dev_name(data->fac_dev), SECLOG, __func__, timestamp, feature, stest, sresult);
 
 	event[0] = timestamp;

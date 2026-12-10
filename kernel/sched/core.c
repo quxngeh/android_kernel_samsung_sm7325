@@ -5041,6 +5041,22 @@ struct task_struct *find_process_by_pid(pid_t pid)
  */
 #define SETPARAM_POLICY	-1
 
+/*
+ * Fetch the parameters currently in effect for @p into @attr. Used to fill in
+ * the class specific fields when the caller only asked for its own parameters
+ * to be kept (SCHED_FLAG_KEEP_PARAMS), so that the regular validation below
+ * sees the values the task already runs with instead of zeroes.
+ */
+static void get_params(struct task_struct *p, struct sched_attr *attr)
+{
+	if (task_has_dl_policy(p))
+		__getparam_dl(p, attr);
+	else if (task_has_rt_policy(p))
+		attr->sched_priority = p->rt_priority;
+	else
+		attr->sched_nice = task_nice(p);
+}
+
 static void __setscheduler_params(struct task_struct *p,
 		const struct sched_attr *attr)
 {
@@ -5605,11 +5621,20 @@ SYSCALL_DEFINE3(sched_setattr, pid_t, pid, struct sched_attr __user *, uattr,
 	if (attr.sched_flags & SCHED_FLAG_KEEP_POLICY)
 		attr.sched_policy = SETPARAM_POLICY;
 
+	/*
+	 * If we're handed in a sched_attr with flags having
+	 * SCHED_FLAG_KEEP_PARAMS set, we need to fetch the currently
+	 * active parameters, because they'll be used to validate the
+	 * requested operation.
+	 */
 	rcu_read_lock();
 	retval = -ESRCH;
 	p = find_process_by_pid(pid);
-	if (likely(p))
+	if (likely(p)) {
+		if (attr.sched_flags & SCHED_FLAG_KEEP_PARAMS)
+			get_params(p, &attr);
 		get_task_struct(p);
+	}
 	rcu_read_unlock();
 
 	if (likely(p)) {

@@ -294,13 +294,13 @@
 					status = "okay";
 					compatible = "input_booster";
 					resValcount = [32 00];
-					max_resource_count = [35 00];
+					max_resource_count = [34 00];
 					max_cluster_count = [33 00];
 					#address-cells = <0x1>;
 					#size-cells = <0x0>;
 					cpu_cluster_policy = "7,4,0";
-					ib_release_values = "-1,0,-2,0,0";
-					allowed_resources = "0,1,2,3,4";
+					ib_release_values = "-1,0,-2,0";
+					allowed_resources = "0,1,2,3";
 
 					booster_key@1 {
 						input_booster,label = "key";
@@ -328,11 +328,6 @@
 
 							resource@4 {
 								resource,label = "LPM";
-								resource,value = <0x0 0x0>;
-							};
-
-							resource@5 {
-								resource,label = "GPU";
 								resource,value = <0x0 0x0>;
 							};
 						};
@@ -366,11 +361,6 @@
 								resource,label = "LPM";
 								resource,value = <0x0 0x0>;
 							};
-
-							resource@5 {
-								resource,label = "GPU";
-								resource,value = <0x0 0x0>;
-							};
 						};
 					};
 
@@ -402,26 +392,21 @@
 								resource,label = "LPM";
 								resource,value = <0x5 0x5>;
 							};
-
-							resource@5 {
-								resource,label = "GPU";
-								resource,value = <0x86470 0x0>;
-							};
 						};
 					};
 
 					booster_key@4 {
 						input_booster,label = "multitouch";
 						input_booster,type = <0x3>;
-						input_booster,head_time = <0xc8>;
-						input_booster,tail_time = <0x320>;
+						input_booster,head_time = <0x32>;
+						input_booster,tail_time = <0x0>;
 
 						inputbooster,resource {
 							compatible = "resource";
 
 							resource@1 {
 								resource,label = "CPU";
-								resource,value = <0x1f0e00 0x143700>;
+								resource,value = <0x143700 0x143700>;
 							};
 
 							resource@2 {
@@ -437,11 +422,6 @@
 							resource@4 {
 								resource,label = "LPM";
 								resource,value = <0x0 0x0>;
-							};
-
-							resource@5 {
-								resource,label = "GPU";
-								resource,value = <0x86470 0x0>;
 							};
 						};
 					};
@@ -472,11 +452,6 @@
 
 							resource@4 {
 								resource,label = "LPM";
-								resource,value = <0x0 0x0>;
-							};
-
-							resource@5 {
-								resource,label = "GPU";
 								resource,value = <0x0 0x0>;
 							};
 						};
@@ -510,11 +485,6 @@
 								resource,label = "LPM";
 								resource,value = <0x0 0x0>;
 							};
-
-							resource@5 {
-								resource,label = "GPU";
-								resource,value = <0x0 0x0>;
-							};
 						};
 					};
 
@@ -544,11 +514,6 @@
 
 							resource@4 {
 								resource,label = "LPM";
-								resource,value = <0x0 0x0>;
-							};
-
-							resource@5 {
-								resource,label = "GPU";
 								resource,value = <0x0 0x0>;
 							};
 						};
@@ -582,11 +547,6 @@
 								resource,label = "LPM";
 								resource,value = <0x0 0x0>;
 							};
-
-							resource@5 {
-								resource,label = "GPU";
-								resource,value = <0x0 0x0>;
-							};
 						};
 					};
 
@@ -617,11 +577,6 @@
 							resource@4 {
 								resource,label = "LPM";
 								resource,value = <0x5 0x5>;
-							};
-
-							resource@5 {
-								resource,label = "GPU";
-								resource,value = <0x0 0x0>;
 							};
 						};
 					};

@@ -29,7 +29,7 @@ static ssize_t scrub_pos_show(struct device *dev,
 	char buff[256] = { 0 };
 
 #if IS_ENABLED(CONFIG_SAMSUNG_PRODUCT_SHIP)
-	input_info(true, &ts->client->dev,
+	input_dbg(true, &ts->client->dev,
 			"%s: id: %d\n", __func__, ts->plat_data->gesture_id);
 #else
 	input_info(true, &ts->client->dev,
@@ -84,7 +84,7 @@ static ssize_t hw_param_show(struct device *dev,
 	}
 	strlcat(buff, tbuff, sizeof(buff));
 
-	input_info(true, &ts->client->dev, "%s: %s\n", __func__, buff);
+	input_dbg(true, &ts->client->dev, "%s: %s\n", __func__, buff);
 
 	return snprintf(buf, SEC_CMD_BUF_SIZE, "%s", buff);
 }

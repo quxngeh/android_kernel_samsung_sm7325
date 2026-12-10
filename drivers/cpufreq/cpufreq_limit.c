@@ -283,7 +283,7 @@ ssize_t cflm_get_table(char *buf)
 	len--;
 	len += snprintf(buf + len, MAX_BUF_SIZE, "\n");
 
-	pr_info("%s: %s\n", __func__, buf);
+	pr_debug("%s: %s\n", __func__, buf);
 
 	return len;
 }
@@ -339,7 +339,7 @@ static void cflm_update_current_freq(void)
 		cpufreq_cpu_put(policy);
 	}
 
-	pr_info("%s: current freq: s(%d ~ %d), g(%d ~ %d), p(%d ~ %d)\n",
+	pr_debug("%s: current freq: s(%d ~ %d), g(%d ~ %d), p(%d ~ %d)\n",
 			__func__, s_min, s_max, g_min, g_max, p_min, p_max);
 
 	/* sched boost condition */
@@ -425,7 +425,7 @@ static void cflm_freq_decision(int type, int new_min, int new_max)
 	bool need_update_user_max = false;
 	int new_user_max = FREQ_QOS_MAX_DEFAULT_VALUE;
 
-	pr_info("%s: input: type(%d), min(%d), max(%d)\n",
+	pr_debug("%s: input: type(%d), min(%d), max(%d)\n",
 			__func__, type, new_min, new_max);
 
 	/* update input freq */
@@ -592,7 +592,7 @@ static void cflm_freq_decision(int type, int new_min, int new_max)
 				g_max = MIN(new_user_max, param.g_fmax);
 		}
 
-		pr_info("%s: freq_update_request : new userspace max %d %d %d\n", __func__, s_max, g_max, p_max);
+		pr_debug("%s: freq_update_request : new userspace max %d %d %d\n", __func__, s_max, g_max, p_max);
 		freq_qos_update_request(&max_req[param.s_first][CFLM_USERSPACE], s_max);
 		freq_qos_update_request(&max_req[param.g_first][CFLM_USERSPACE], g_max);
 		freq_qos_update_request(&max_req[param.p_first][CFLM_USERSPACE], p_max);
@@ -798,7 +798,7 @@ int set_freq_limit(unsigned int id, unsigned int freq)
 {
 	mutex_lock(&cflm_mutex);
 
-	pr_info("%s: cflm: id(%d) freq(%d)\n", __func__, (int)id, freq);
+	pr_debug("%s: cflm: id(%d) freq(%d)\n", __func__, (int)id, freq);
 
 	cflm_freq_decision(id, freq, 0);
 

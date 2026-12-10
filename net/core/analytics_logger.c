@@ -404,7 +404,7 @@ static void netio_printout(void)
 	}
 
 	if (verbose_log & DEBUG_NETIO_STAT_PRINT)
-		pr_err("netio %s\n", log_buf);
+		pr_debug("netio %s\n", log_buf);
 
 #ifdef CONFIG_IPC_LOGGING
 	IPC_LOG("%s\n", log_buf);

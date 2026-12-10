@@ -187,13 +187,13 @@ static void chg_set_wdt_timer(struct sm5714_charger_data *charger, u8 wdt_timer)
 
 static void chg_set_wdt_tmr_reset(struct sm5714_charger_data *charger)
 {
-	dev_info(charger->dev, "%s: wdt kick\n", __func__);
+	dev_dbg(charger->dev, "%s: wdt kick\n", __func__);
 	sm5714_update_reg(charger->i2c, SM5714_CHG_REG_WDTCNTL, (0x1 << 3), (0x1 << 3));
 }
 
 static void chg_set_wdt_enable(struct sm5714_charger_data *charger, bool enable)
 {
-	dev_info(charger->dev, "%s: wdt enable(%d)\n", __func__, enable);
+	dev_dbg(charger->dev, "%s: wdt enable(%d)\n", __func__, enable);
 	sm5714_update_reg(charger->i2c, SM5714_CHG_REG_WDTCNTL, (enable << 0), (0x1 << 0));
 	if (enable)
 		chg_set_wdt_tmr_reset(charger);
@@ -201,7 +201,7 @@ static void chg_set_wdt_enable(struct sm5714_charger_data *charger, bool enable)
 
 static void chg_set_wdtcntl_reset(struct sm5714_charger_data *charger)
 {
-	dev_info(charger->dev, "%s: clear wdt expired\n", __func__);
+	dev_dbg(charger->dev, "%s: clear wdt expired\n", __func__);
 	sm5714_update_reg(charger->i2c, SM5714_CHG_REG_WDTCNTL, (0x1 << 6), (0x1 << 6));
 }
 
@@ -408,11 +408,11 @@ static void chg_print_regmap(struct sm5714_charger_data *charger)
 	for (i = 0; i < PRINT_CHG_REG_NUM; ++i) {
 		sprintf(temp_buf+strlen(temp_buf), "0x%02X[0x%02X],", SM5714_CHG_REG_INTMSK1 + i, regs[i]);
 		if (i % 11 == 10) {
-			pr_info("sm5714-charger: regmap: %s\n", temp_buf);
+			pr_debug("sm5714-charger: regmap: %s\n", temp_buf);
 			memset(temp_buf, 0x0, sizeof(temp_buf));
 		}
 	}
-	pr_info("sm5714-charger: regmap: %s\n", temp_buf);
+	pr_debug("sm5714-charger: regmap: %s\n", temp_buf);
 	memset(temp_buf, 0x0, sizeof(temp_buf));
 
 	// SINKADJ & FLED
@@ -420,11 +420,11 @@ static void chg_print_regmap(struct sm5714_charger_data *charger)
 	for (i = 0; i < PRINT_CHG_REG2_NUM; ++i) {
 		sprintf(temp_buf+strlen(temp_buf), "0x%02X[0x%02X],", SM5714_CHG_REG_SINKADJ + i, reg2s[i]);
 		if (i % 9 == 8) {
-			pr_info("sm5714-charger: regmap: %s\n", temp_buf);
+			pr_debug("sm5714-charger: regmap: %s\n", temp_buf);
 			memset(temp_buf, 0x0, sizeof(temp_buf));
 		}
 	}
-	pr_info("sm5714-charger: regmap: %s\n", temp_buf);
+	pr_debug("sm5714-charger: regmap: %s\n", temp_buf);
 
 }
 
@@ -546,7 +546,7 @@ static int psy_chg_get_status(struct sm5714_charger_data *charger)
 	sm5714_read_reg(charger->i2c, SM5714_CHG_REG_STATUS1, &reg_st1);
 	sm5714_read_reg(charger->i2c, SM5714_CHG_REG_STATUS2, &reg_st2);
 	sm5714_read_reg(charger->i2c, SM5714_CHG_REG_STATUS3, &reg_st3);
-	dev_info(charger->dev, "%s: STATUS1(0x%02x), STATUS2(0x%02x), STATUS3(0x%02x)\n",
+	dev_dbg(charger->dev, "%s: STATUS1(0x%02x), STATUS2(0x%02x), STATUS3(0x%02x)\n",
 		__func__, reg_st1, reg_st2, reg_st3);
 
 	if (reg_st2 & (0x1 << 5)) { /* check: Top-off */
@@ -630,7 +630,7 @@ static int sm5714_chg_get_property(struct power_supply *psy,
 		power_supply_get_drvdata(psy);
 	enum power_supply_ext_property ext_psp = (enum power_supply_ext_property) psp;
 
-	dev_info(charger->dev, "%s: psp=%d\n", __func__, psp);
+	dev_dbg(charger->dev, "%s: psp=%d\n", __func__, psp);
 
 	switch ((int)psp) {
 	case POWER_SUPPLY_PROP_ONLINE:
@@ -991,7 +991,7 @@ static inline int _reduce_input_limit_current(struct sm5714_charger_data *charge
 
 	charger->input_current = chg_get_input_current_limit(charger);
 
-	dev_info(charger->dev, "reduce input-limit: [%dmA] to [%dmA]\n",
+	dev_dbg(charger->dev, "reduce input-limit: [%dmA] to [%dmA]\n",
 			input_limit, charger->input_current);
 
 	return charger->input_current;
@@ -1004,14 +1004,14 @@ static inline void _check_slow_rate_charging(struct sm5714_charger_data *charger
 	if (charger->input_current <= SLOW_CHARGING_CURRENT_STANDARD &&
 			charger->cable_type != SEC_BATTERY_CABLE_NONE) {
 
-		dev_info(charger->dev, "slow-rate charging on : input current(%dmA), cable-type(%d)\n",
+		dev_dbg(charger->dev, "slow-rate charging on : input current(%dmA), cable-type(%d)\n",
 			charger->input_current, charger->cable_type);
 
 		charger->slow_rate_chg_mode = true;
 		psy_do_property("battery", set, POWER_SUPPLY_PROP_CHARGE_TYPE, value);
 	}
 
-	dev_info(charger->dev, "%s - done\n", __func__);
+	dev_dbg(charger->dev, "%s - done\n", __func__);
 }
 
 
@@ -1022,7 +1022,7 @@ static void aicl_work(struct work_struct *work)
 	bool aicl_on = false;
 	u8 reg, aicl_cnt = 0;
 
-	dev_info(charger->dev, "%s - start\n", __func__);
+	dev_dbg(charger->dev, "%s - start\n", __func__);
 
 	mutex_lock(&charger->charger_mutex);
 	sm5714_read_reg(charger->i2c, SM5714_CHG_REG_STATUS2, &reg);
@@ -1037,7 +1037,7 @@ static void aicl_work(struct work_struct *work)
 		}
 		msleep(50);
 		sm5714_read_reg(charger->i2c, SM5714_CHG_REG_STATUS2, &reg);
-		dev_info(charger->dev, "%s - STATUS2 [0x%x]\n", __func__, reg);
+		dev_dbg(charger->dev, "%s - STATUS2 [0x%x]\n", __func__, reg);
 	}
 
 	mutex_unlock(&charger->charger_mutex);
@@ -1053,7 +1053,7 @@ static void aicl_work(struct work_struct *work)
 
 	__pm_relax(charger->aicl_ws);
 
-	dev_info(charger->dev, "%s - done\n", __func__);
+	dev_dbg(charger->dev, "%s - done\n", __func__);
 }
 
 static irqreturn_t chg_vbuspok_isr(int irq, void *data)

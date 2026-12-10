@@ -1823,7 +1823,7 @@ static void stm_ts_status_event(struct stm_ts_data *ts, u8 *event_buff)
 	p_event_status = (struct stm_ts_event_status *)event_buff;
 
 	if (p_event_status->stype > 0)
-		input_info(true, &ts->client->dev, "%s: STATUS %x %x %x %x %x %x %x %x\n", __func__,
+		input_dbg(true, &ts->client->dev, "%s: STATUS %x %x %x %x %x %x %x %x\n", __func__,
 				event_buff[0], event_buff[1], event_buff[2],
 				event_buff[3], event_buff[4], event_buff[5],
 				event_buff[6], event_buff[7]);
@@ -1849,7 +1849,7 @@ static void stm_ts_status_event(struct stm_ts_data *ts, u8 *event_buff)
 			}
 		} else if (p_event_status->status_id == STM_TS_INFO_WET_MODE) {
 			ts->plat_data->wet_mode = p_event_status->status_data_1;
-			input_info(true, &ts->client->dev, "%s: water wet mode %d\n",
+			input_dbg(true, &ts->client->dev, "%s: water wet mode %d\n",
 				__func__, ts->plat_data->wet_mode);
 			if (ts->plat_data->wet_mode)
 				ts->plat_data->hw_param.wet_count++;
@@ -1859,7 +1859,7 @@ static void stm_ts_status_event(struct stm_ts_data *ts, u8 *event_buff)
 		} else if (p_event_status->status_id == STM_TS_INFO_NOISE_MODE) {
 			ts->plat_data->touch_noise_status = (p_event_status->status_data_1 >> 4);
 
-			input_info(true, &ts->client->dev, "%s: NOISE MODE %s[%02X]\n",
+			input_dbg(true, &ts->client->dev, "%s: NOISE MODE %s[%02X]\n",
 					__func__, ts->plat_data->touch_noise_status == 0 ? "OFF" : "ON",
 					p_event_status->status_data_1);
 
@@ -1906,7 +1906,7 @@ static int stm_ts_get_event(struct stm_ts_data *ts, u8 *data, int *remain_event_
 				data[6], data[7]);
 
 	if (data[0] == 0) {
-		input_info(true, &ts->client->dev, "%s: event buffer is empty\n", __func__);
+		input_dbg(true, &ts->client->dev, "%s: event buffer is empty\n", __func__);
 #if IS_ENABLED(CONFIG_SEC_ABC) && IS_ENABLED(CONFIG_SEC_FACTORY)
 		ts->irq_empty_count++;
 		if (ts->irq_empty_count >= 100) {
@@ -2120,7 +2120,7 @@ irqreturn_t stm_ts_irq_thread(int irq, void *ptr)
 		wait_for_completion_interruptible_timeout(&ts->secure_interrupt,
 				msecs_to_jiffies(5 * MSEC_PER_SEC));
 
-		input_info(true, &ts->client->dev,
+		input_dbg(true, &ts->client->dev,
 				"%s: secure interrupt handled\n", __func__);
 
 		return IRQ_HANDLED;
@@ -2157,7 +2157,7 @@ irqreturn_t stm_ts_irq_thread(int irq, void *ptr)
 		} else if (event_id == STM_TS_GESTURE_EVENT) {
 			stm_ts_gesture_event(ts, event_buff);
 		} else if (event_id == STM_TS_VENDOR_EVENT) {
-			input_info(true, &ts->client->dev,
+			input_dbg(true, &ts->client->dev,
 				"%s: %s event %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X\n",
 				__func__, (event_buff[1] == 0x01 ? "echo": ""), event_buff[0], event_buff[1], event_buff[2], event_buff[3], event_buff[4], event_buff[5],
 				event_buff[6], event_buff[7], event_buff[8], event_buff[9], event_buff[10], event_buff[11],
@@ -2165,10 +2165,10 @@ irqreturn_t stm_ts_irq_thread(int irq, void *ptr)
 
 			if (event_buff[2] == STM_TS_CMD_SET_GET_OPMODE && event_buff[3] == STM_TS_OPMODE_NORMAL) {
 				sec_input_gesture_report(&ts->client->dev, SPONGE_EVENT_TYPE_TSP_SCAN_UNBLOCK, 0, 0);
-				input_info(true, &ts->client->dev, "%s: Normal changed\n", __func__);
+				input_dbg(true, &ts->client->dev, "%s: Normal changed\n", __func__);
 			} else if (event_buff[2] == STM_TS_CMD_SET_GET_OPMODE && event_buff[3] == STM_TS_OPMODE_LOWPOWER) {
 				sec_input_gesture_report(&ts->client->dev, SPONGE_EVENT_TYPE_TSP_SCAN_UNBLOCK, 0, 0);
-				input_info(true, &ts->client->dev, "%s: lp changed\n", __func__);
+				input_dbg(true, &ts->client->dev, "%s: lp changed\n", __func__);
 			}
 
 			if ((event_buff[0] == 0xF3) && ((event_buff[1] == 0x02) || (event_buff[1] == 0x46))) {

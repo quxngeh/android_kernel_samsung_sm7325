@@ -4595,8 +4595,24 @@ static ssize_t ss_finger_hbm_store(struct device *dev,
 
 }
 
+static ssize_t ss_finger_hbm_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	struct samsung_display_driver_data *vdd =
+		(struct samsung_display_driver_data *)dev_get_drvdata(dev);
+	int level = 0;
+
+	if (IS_ERR_OR_NULL(vdd))
+		return sprintf(buf, "0\n");
+
+	if (vdd->finger_mask)
+		level = vdd->br_info.common_br.finger_mask_bl_level;
+
+	return sprintf(buf, "%d\n", level);
+}
+
 static ssize_t ss_finger_hbm_updated_show(struct device *dev,
-	struct device_attribute *attr, char *buf)
+		struct device_attribute *attr, char *buf)
 {
 	struct samsung_display_driver_data *vdd =
 		(struct samsung_display_driver_data *)dev_get_drvdata(dev);
@@ -4605,8 +4621,6 @@ static ssize_t ss_finger_hbm_updated_show(struct device *dev,
 		sprintf(buf, "%d\n", vdd->br_info.common_br.finger_mask_bl_level);
 	else
 		sprintf(buf, "%d\n", vdd->finger_mask);
-
-	LCD_INFO(vdd,"vdd->br_info.common_br.actual_mask_brightness value : %x\n", vdd->finger_mask);
 
 	return strlen(buf);
 }
@@ -4932,10 +4946,23 @@ static ssize_t ss_fp_green_circle_store(struct device *dev,
 	else
 		ss_send_cmd(vdd, TX_SELF_MASK_GREEN_CIRCLE_OFF);
 #endif
+	vdd->fp_green_circle = !!val;
 	LCD_INFO(vdd,"Finger Print Green Circle : %d\n", val);
 
 end:
 	return size;
+}
+
+static ssize_t ss_fp_green_circle_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	struct samsung_display_driver_data *vdd =
+		(struct samsung_display_driver_data *)dev_get_drvdata(dev);
+
+	if (IS_ERR_OR_NULL(vdd))
+		return sprintf(buf, "0\n");
+
+	return sprintf(buf, "%d\n", vdd->fp_green_circle);
 }
 
 static ssize_t ss_ub_con_det_show(struct device *dev,
@@ -5914,9 +5941,9 @@ static DEVICE_ATTR(partial_disp, S_IRUGO | S_IWUSR | S_IWGRP, NULL, ss_partial_d
 static DEVICE_ATTR(dia, S_IRUGO | S_IWUSR | S_IWGRP, NULL, ss_dia_store);
 
 /* SAMSUNG_FINGERPRINT */
-static DEVICE_ATTR(mask_brightness, S_IRUGO | S_IWUSR | S_IWGRP, NULL, ss_finger_hbm_store);
+static DEVICE_ATTR(mask_brightness, S_IRUGO | S_IWUSR | S_IWGRP, ss_finger_hbm_show, ss_finger_hbm_store);
 static DEVICE_ATTR(actual_mask_brightness, S_IRUGO | S_IWUSR | S_IWGRP, ss_finger_hbm_updated_show, NULL);
-static DEVICE_ATTR(fp_green_circle, S_IRUGO | S_IWUSR | S_IWGRP, NULL, ss_fp_green_circle_store);
+static DEVICE_ATTR(fp_green_circle, S_IRUGO | S_IWUSR | S_IWGRP, ss_fp_green_circle_show, ss_fp_green_circle_store);
 
 static DEVICE_ATTR(conn_det, S_IRUGO | S_IWUSR | S_IWGRP, ss_ub_con_det_show, ss_ub_con_det_store);
 static DEVICE_ATTR(vrr, S_IRUGO|S_IWUSR|S_IWGRP, vrr_show, NULL);

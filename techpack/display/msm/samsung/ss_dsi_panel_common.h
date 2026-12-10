@@ -2198,6 +2198,7 @@ struct samsung_display_driver_data {
 	bool finger_mask_updated;
 	bool finger_mask_sysfs;
 	int finger_mask;
+	int fp_green_circle;
 	int panel_hbm_entry_delay; //hbm entry delay/ unit = vsync
 	int panel_hbm_entry_after_te; /* delay after TE noticed */
 	int panel_hbm_exit_delay; /* hbm exit delay frame */

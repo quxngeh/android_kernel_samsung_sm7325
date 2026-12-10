@@ -39,6 +39,10 @@
 #include "sde_color_processing.h"
 
 #if defined(CONFIG_DISPLAY_SAMSUNG)
+#include "dsi_display.h"
+#endif
+
+#if defined(CONFIG_DISPLAY_SAMSUNG)
 #include "sde_encoder.h"
 #include "../samsung/ss_dsi_panel_common.h"
 #include "../../../../drivers/gpu/msm/kgsl_device.h"
@@ -3593,6 +3597,44 @@ static void _sde_plane_atomic_disable(struct drm_plane *plane,
 				multirect_index, SDE_SSPP_MULTIRECT_TIME_MX);
 }
 
+#if defined(CONFIG_DISPLAY_SAMSUNG)
+/*
+ * The ColorOS display stack does not use the FOD_PRESSED_LAYER_ZORDER bit in
+ * zpos; it just puts a 238x238 layer over the optical sensor cutout on the
+ * primary display. Treat exactly that geometry as the FOD layer too, so the
+ * dim layer, the PCC bypass and the Samsung finger mask HBM path all apply to
+ * it without the userspace hook. Layers that do carry the zpos bit are still
+ * recognized by the property check below.
+ */
+#define SS_FOD_LAYER_X		421
+#define SS_FOD_LAYER_Y		2018
+#define SS_FOD_LAYER_W		238
+#define SS_FOD_LAYER_H		238
+
+static bool sde_plane_is_primary_fod_geometry(
+		const struct drm_plane_state *drm_state)
+{
+	struct dsi_display *display = get_main_display();
+	struct drm_crtc *primary_crtc;
+
+	if (!drm_state->crtc)
+		return false;
+
+	if (IS_ERR_OR_NULL(display) || !display->drm_conn ||
+			!display->drm_conn->state)
+		return false;
+
+	primary_crtc = display->drm_conn->state->crtc;
+	if (!primary_crtc || primary_crtc != drm_state->crtc)
+		return false;
+
+	return drm_state->crtc_x == SS_FOD_LAYER_X &&
+		drm_state->crtc_y == SS_FOD_LAYER_Y &&
+		drm_state->crtc_w == SS_FOD_LAYER_W &&
+		drm_state->crtc_h == SS_FOD_LAYER_H;
+}
+#endif
+
 int sde_plane_is_fod_layer(const struct drm_plane_state *drm_state)
 {
 	struct sde_plane_state *pstate;
@@ -3602,7 +3644,14 @@ int sde_plane_is_fod_layer(const struct drm_plane_state *drm_state)
 
 	pstate = to_sde_plane_state(drm_state);
 
-	return sde_plane_get_property(pstate, PLANE_PROP_FOD);
+	if (sde_plane_get_property(pstate, PLANE_PROP_FOD))
+		return 1;
+
+#if defined(CONFIG_DISPLAY_SAMSUNG)
+	return sde_plane_is_primary_fod_geometry(drm_state);
+#else
+	return 0;
+#endif
 }
 
 static void sde_plane_atomic_update(struct drm_plane *plane,

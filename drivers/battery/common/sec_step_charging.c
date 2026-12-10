@@ -488,7 +488,7 @@ bool sec_bat_check_dc_step_charging(struct sec_battery_info *battery)
 		if (battery->capacity >= battery->pdata->dc_step_chg_cond_soc[age_step][i]) {
 			if (++force_step_soc > step)
 				step = force_step_soc;
-			pr_info("%s : SOC(%d) cond_soc(%d) step(%d) force_step_soc(%d)\n", __func__,
+			pr_debug("%s : SOC(%d) cond_soc(%d) step(%d) force_step_soc(%d)\n", __func__,
 				battery->capacity, battery->pdata->dc_step_chg_cond_soc[age_step][i],
 				step, force_step_soc);
 		} else
@@ -498,7 +498,7 @@ bool sec_bat_check_dc_step_charging(struct sec_battery_info *battery)
 
 
 check_dc_step_change:
-	pr_info("%s : curr_step(%d), step_vol(%d), step_soc(%d), step_input(%d, %d), curr_cnt(%d/%d) force_step_soc(%d)\n",
+	pr_debug("%s : curr_step(%d), step_vol(%d), step_soc(%d), step_input(%d, %d), curr_cnt(%d/%d) force_step_soc(%d)\n",
 		__func__, step, step_vol, step_soc, step_input, step_fg_current,
 		battery->dc_step_chg_iin_cnt, battery->pdata->dc_step_chg_iin_check_cnt, force_step_soc);
 
@@ -510,14 +510,14 @@ check_dc_step_change:
 			(battery->step_chg_status >= 0)) {
 			if ((battery->dc_step_chg_iin_cnt < battery->pdata->dc_step_chg_iin_check_cnt) &&
 				(battery->siop_level >= 100 && !battery->lcd_status) && !force_step_soc) {
-				pr_info("%s : keep step(%d), curr_cnt(%d/%d)\n",
+				pr_debug("%s : keep step(%d), curr_cnt(%d/%d)\n",
 					__func__, battery->step_chg_status,
 					battery->dc_step_chg_iin_cnt, battery->pdata->dc_step_chg_iin_check_cnt);
 				return false;
 			}
 		}
 
-		pr_info("%s : cable(%d), soc(%d), step changed(%d->%d), current(%dmA) force_step_soc(%d)\n",
+		pr_debug("%s : cable(%d), soc(%d), step changed(%d->%d), current(%dmA) force_step_soc(%d)\n",
 			__func__, battery->cable_type, battery->capacity, battery->step_chg_status, step,
 			battery->pdata->dc_step_chg_val_iout[age_step][step], force_step_soc);
 		/* set charging current */

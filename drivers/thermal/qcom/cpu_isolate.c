@@ -187,7 +187,7 @@ static int cpu_isolate_set_cur_state(struct thermal_cooling_device *cdev,
 			&cpus_isolated_by_thermal))) {
 			mutex_unlock(&cpu_isolate_lock);
 #ifdef CONFIG_SEC_PM
-			pr_info("[debugging] %s: isolate cpu%d", __func__, cpu);
+			pr_debug("[debugging] %s: isolate cpu%d", __func__, cpu);
 			THERMAL_IPC_LOG("isolate cpu%d\n", cpu);
 #endif
 			if (sched_isolate_cpu(cpu))
@@ -215,7 +215,7 @@ static int cpu_isolate_set_cur_state(struct thermal_cooling_device *cdev,
 			&cpus_isolated_by_thermal)) {
 			mutex_unlock(&cpu_isolate_lock);
 #ifdef CONFIG_SEC_PM
-			pr_info("[debugging] %s: unisolate cpu%d", __func__, cpu);
+			pr_debug("[debugging] %s: unisolate cpu%d", __func__, cpu);
 			THERMAL_IPC_LOG("unisolate cpu%d\n", cpu);
 #endif
 			sched_unisolate_cpu(cpu);

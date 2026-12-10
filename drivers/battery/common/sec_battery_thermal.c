@@ -138,7 +138,7 @@ void sec_bat_check_mix_temp_v2(struct sec_battery_info *battery)
 		return;
 
 	if (battery->lcd_status || !is_wired_type(ct)) {
-		pr_info("%s: clear mix temp(%d), lcd(%d), ct(%d)\n", __func__,
+		pr_debug("%s: clear mix temp(%d), lcd(%d), ct(%d)\n", __func__,
 				battery->mix_limit, battery->lcd_status, ct);
 
 		if (battery->mix_limit)	/* recovery mix limit */
@@ -167,7 +167,7 @@ void sec_bat_check_mix_temp_v2(struct sec_battery_info *battery)
 				get_sec_vote_result(battery->input_vote), sb_get_ct_str(battery->cable_type));
 		}
 	} else {	/* mix limit disabled status, check mix limit */
-		pr_info("%s: lrp:%d/%d, bat:%d/%d, chg:%d/%d, dchg:%d/%d\n", __func__,
+		pr_debug("%s: lrp:%d/%d, bat:%d/%d, chg:%d/%d, dchg:%d/%d\n", __func__,
 				lrpst, p->mix_v2_lrp_cond, bat_temp, p->mix_v2_bat_cond,
 				chg_temp, p->mix_v2_chg_cond, dchg_temp, p->mix_v2_dchg_cond);
 
@@ -277,7 +277,7 @@ void sec_bat_check_mix_temp(struct sec_battery_info *battery, int ct, int siop_l
 				sb_get_ct_str(battery->cable_type));
 		}
 
-		pr_info("%s: mix_limit(%d), temp(%d), chg_temp(%d), input_current(%d)\n",
+		pr_debug("%s: mix_limit(%d), temp(%d), chg_temp(%d), input_current(%d)\n",
 			__func__, battery->mix_limit, temperature, chg_temp, get_sec_vote_result(battery->input_vote));
 	} else {
 		if (battery->mix_limit) {
@@ -1346,7 +1346,7 @@ void sec_bat_thermal_check(struct sec_battery_info *battery)
 	bat_thm = sec_bat_get_high_priority_temp(battery);
 #endif
 
-	pr_err("%s: co_c3: %d, c3_c2: %d, c2_c1: %d, c1_no: %d, no_wa: %d, wa_ov: %d, tz(%s)\n", __func__,
+	pr_debug("%s: co_c3: %d, c3_c2: %d, c2_c1: %d, c1_no: %d, no_wa: %d, wa_ov: %d, tz(%s)\n", __func__,
 			battery->cold_cool3_thresh, battery->cool3_cool2_thresh, battery->cool2_cool1_thresh,
 			battery->cool1_normal_thresh, battery->normal_warm_thresh, battery->warm_overheat_thresh,
 			sec_bat_thermal_zone[battery->thermal_zone]);

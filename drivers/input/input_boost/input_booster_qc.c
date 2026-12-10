@@ -1,7 +1,5 @@
 #include <linux/input/input_booster.h>
 #include <linux/device.h>
-#include <linux/devfreq.h>
-#include <linux/platform_device.h>
 #include <linux/syscalls.h>
 
 int current_hmp_boost;
@@ -11,8 +9,6 @@ static struct device *dev;
 struct icc_path *path_touch_bw;
 int register_ddr;
 
-static struct devfreq *gpu_devfreq;
-
 #define MHZ_TO_BPS(mhz, w) ((uint64_t)mhz * 1000 * 1000 * w)
 #define MHZ_TO_KBPS(mhz, w) ((uint64_t)mhz * 1000 * w)
 
@@ -21,65 +17,6 @@ static struct devfreq *gpu_devfreq;
 #define SLAVE_EBI1				512
 
 void set_hmp(int level);
-
-/*
- * GPU input boost: hold the kgsl devfreq at a minimum frequency for the
- * duration of a touch interaction, mirroring the CPU/DDR/HMP boosts.
- * The kgsl platform driver ("kgsl-3d") registers a single platform
- * device whose devfreq instance is a child device named "devfreq".
- */
-static int any_dev_match(struct device *dev, const void *data)
-{
-	return 1;
-}
-
-static struct devfreq *get_gpu_devfreq(void)
-{
-	struct device_driver *drv;
-	struct device *pdev_dev;
-
-	if (gpu_devfreq)
-		return gpu_devfreq;
-
-	drv = driver_find("kgsl-3d", &platform_bus_type);
-	if (!drv)
-		return NULL;
-
-	pdev_dev = driver_find_device(drv, NULL, NULL, any_dev_match);
-	if (pdev_dev) {
-		struct device *dfdev = device_find_child_by_name(pdev_dev,
-								"devfreq");
-
-		put_device(pdev_dev);
-		if (dfdev)
-			gpu_devfreq = container_of(dfdev, struct devfreq,
-						   dev);
-	}
-
-	return gpu_devfreq;
-}
-
-/* value is the requested minimum frequency in Hz, 0 restores the floor */
-static void set_gpu_min_freq(unsigned long value)
-{
-	struct devfreq *df = get_gpu_devfreq();
-
-	if (!df)
-		return;
-
-	event_mutex_lock(df);
-	mutex_lock(&df->lock);
-
-	if (value)
-		df->min_freq = min(value, df->max_freq);
-	else
-		df->min_freq = df->scaling_min_freq;
-
-	update_devfreq(df);
-
-	mutex_unlock(&df->lock);
-	event_mutex_unlock(df);
-}
 
 #ifndef CONFIG_CPU_FREQ_LIMIT
 #define DVFS_TOUCH_ID	0
@@ -199,11 +136,6 @@ void ib_set_booster(long *qos_values)
 			pm_qos_update_request(&lpm_bias_pm_qos_request, value);
 			pr_booster("%s :: LPM Bias value : %ld", __func__, value);
 			break;
-		case GPUFREQ:
-			/* DT resource value is in kHz */
-			set_gpu_min_freq((unsigned long)value * 1000);
-			pr_booster("%s :: gpu freq value : %ld", __func__, value);
-			break;
 		default:
 			break;
 		}
@@ -245,9 +177,6 @@ void ib_release_booster(long *rel_flags)
 			break;
 		case LPMBIAS:
 			pm_qos_update_request(&lpm_bias_pm_qos_request, value);
-			break;
-		case GPUFREQ:
-			set_gpu_min_freq(value > 0 ? (unsigned long)value * 1000 : 0);
 			break;
 		default:
 			break;
@@ -316,11 +245,6 @@ void input_booster_exit_vendor(void)
 {
 	if (register_ddr)
 		icc_put(path_touch_bw);
-
-	if (gpu_devfreq) {
-		put_device(&gpu_devfreq->dev);
-		gpu_devfreq = NULL;
-	}
 
 	device_unregister(dev);
 	kfree(dev);

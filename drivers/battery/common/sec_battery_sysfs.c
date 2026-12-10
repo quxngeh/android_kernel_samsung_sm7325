@@ -630,7 +630,7 @@ ssize_t sec_bat_show_attrs(struct device *dev,
 					battery->cable_type, battery->wire_status,
 					battery->pd_max_charge_power,
 					battery->max_charge_power);
-			pr_info("%s : HV_CHARGER_STATUS(%d), max_charger_power(%d), pd_max charge power(%d)\n",
+			pr_debug("%s : HV_CHARGER_STATUS(%d), max_charger_power(%d), pd_max charge power(%d)\n",
 					__func__, check_val, battery->max_charge_power, battery->pd_max_charge_power);
 			i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n", check_val);
 		}
@@ -744,7 +744,7 @@ ssize_t sec_bat_show_attrs(struct device *dev,
 		/* run twice */
 		ret = (sec_bat_get_inbat_vol_by_adc(battery) +\
 			sec_bat_get_inbat_vol_by_adc(battery)) / 2;
-		dev_info(battery->dev, "in-battery voltage adc(%d)\n", ret);
+		dev_dbg(battery->dev, "in-battery voltage adc(%d)\n", ret);
 		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
 				ret);
 		break;
@@ -752,7 +752,7 @@ ssize_t sec_bat_show_attrs(struct device *dev,
 		value.intval = SEC_BATTERY_VBYP;
 		psy_do_property(battery->pdata->fuelgauge_name, get,
 			POWER_SUPPLY_EXT_PROP_MEASURE_INPUT, value);
-		pr_info("%s: vbyp(%d)mV\n", __func__, value.intval);
+		pr_debug("%s: vbyp(%d)mV\n", __func__, value.intval);
 		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
 				value.intval);
 		break;
@@ -761,7 +761,7 @@ ssize_t sec_bat_show_attrs(struct device *dev,
 			POWER_SUPPLY_EXT_PROP_CHECK_SUB_CHG_I2C, value);
 		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
 				value.intval);
-		pr_info("%s : CHECK_SUB_CHG=%d\n",__func__,value.intval);
+		pr_debug("%s : CHECK_SUB_CHG=%d\n",__func__,value.intval);
 		break;
 	case BATT_INBAT_WIRELESS_CS100:
 		psy_do_property(battery->pdata->wireless_charger_name, get,
@@ -791,7 +791,7 @@ ssize_t sec_bat_show_attrs(struct device *dev,
 		psy_do_property(battery->pdata->fuelgauge_name, get,
 			POWER_SUPPLY_PROP_ENERGY_NOW, value);
 		value.intval = value.intval / 100;
-		dev_info(battery->dev, "fg cycle(%d)\n", value.intval);
+		dev_dbg(battery->dev, "fg cycle(%d)\n", value.intval);
 		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n", value.intval);
 		break;
 	case FG_FULL_VOLTAGE:
@@ -2560,7 +2560,7 @@ ssize_t sec_bat_store_attrs(
 			} else {
 				battery->lcd_status = false;
 			}
-			pr_info("%s : lcd_status (%d)\n", __func__, battery->lcd_status);
+			pr_debug("%s : lcd_status (%d)\n", __func__, battery->lcd_status);
 
 			if (battery->wc_tx_enable || battery->pdata->wpc_vout_ctrl_lcd_on ||
 				(battery->d2d_auth == D2D_AUTH_SRC)) {
