@@ -2478,9 +2478,33 @@ static void stm_ts_panel_lpm_work(struct work_struct *work)
 			sec_input_enable_device(ts->plat_data->input_dev);
 		}
 	} else if (state == PANEL_OFF) {
+		bool need_disable;
+		u8 lp_mode;
+
+		/* Leaving AOD for a full panel power-off first reports PANEL_ON
+		 * (LPM off commands), which re-enabled normal touch above. Nothing
+		 * closes the TSP for the power-off itself on this vendor, so the
+		 * IC stayed in normal mode with the panel off and screen-off
+		 * gestures (double tap, single tap to AOD) were never reported.
+		 * Put it back into LPM whenever gestures need it.
+		 */
 		mutex_lock(&ts->modechange);
-		ts->lpm_by_panel = false;
+		lp_mode = ts->plat_data->lowpower_mode;
+		need_disable = ts->plat_data->enabled &&
+				(lp_mode || ts->plat_data->fod_lp_mode);
+		if (!need_disable)
+			ts->lpm_by_panel = false;
 		mutex_unlock(&ts->modechange);
+
+		if (need_disable) {
+			input_info(true, &ts->client->dev,
+					"%s: panel OFF -> enter TSP LPM (lp:0x%02x)\n",
+					__func__, lp_mode);
+			sec_input_disable_device(ts->plat_data->input_dev);
+			mutex_lock(&ts->modechange);
+			ts->lpm_by_panel = !ts->plat_data->enabled;
+			mutex_unlock(&ts->modechange);
+		}
 	}
 }
 
