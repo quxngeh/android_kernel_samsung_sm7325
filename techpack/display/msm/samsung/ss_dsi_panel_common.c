@@ -6634,11 +6634,16 @@ int ss_brightness_dcs(struct samsung_display_driver_data *vdd, int level, int ba
 		*/
 
 		if (backlight_origin == BACKLIGHT_FINGERMASK_ON) {
-			vdd->br_info.common_br.finger_mask_hbm_on = true;
-			backup_acl = vdd->br_info.acl_status;
-
-			if (vdd->finger_mask_updated) /* do not backup br.bl_level at on to on */
+			/* Back up only on a real off -> on transition. An on -> on
+			 * request (AOD exit, or a racing kickoff while the mask is
+			 * already lit) would otherwise save the finger HBM level as
+			 * the "normal" level and leave the panel stuck in HBM.
+			 */
+			if (!vdd->br_info.common_br.finger_mask_hbm_on) {
+				backup_acl = vdd->br_info.acl_status;
 				backup_bl_level = vdd->br_info.common_br.bl_level;
+			}
+			vdd->br_info.common_br.finger_mask_hbm_on = true;
 			level = vdd->br_info.common_br.finger_mask_bl_level;
 			if (level > 0 && level < SS_FOD_BL_FLOOR)
 				level = SS_FOD_BL_FLOOR;
@@ -6821,9 +6826,16 @@ skip_bl_update:
 				ss_wait_for_vsync(vdd, vdd->panel_hbm_entry_delay, 0);
 		}
 		if ((backlight_origin >= BACKLIGHT_FINGERMASK_ON) && (vdd->finger_mask_updated)) {
+			bool applied_on = (backlight_origin != BACKLIGHT_FINGERMASK_OFF);
+
 			SDE_ERROR("finger_mask_updated/ sysfs_notify finger_mask_state = %d\n", vdd->finger_mask);
 			sysfs_notify(&vdd->lcd_dev->dev.kobj, NULL, "actual_mask_brightness");
-			vdd->finger_mask_updated = 0;
+			/* The mask may have been flipped again while this command was
+			 * in flight. Keep the update pending then, so the opposite
+			 * transition is still sent on the next kickoff/flush.
+			 */
+			if (!!vdd->finger_mask == applied_on)
+				vdd->finger_mask_updated = 0;
 		}
 		if (backlight_origin == BACKLIGHT_FINGERMASK_OFF) {
 			if (panel->panel_mode == DSI_OP_CMD_MODE)

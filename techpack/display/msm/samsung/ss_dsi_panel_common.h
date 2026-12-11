@@ -2197,6 +2197,9 @@ struct samsung_display_driver_data {
 	bool support_optical_fingerprint;
 	bool finger_mask_updated;
 	bool finger_mask_sysfs;
+	/* set when userspace turned the mask off while the FOD plane may still
+	 * be on screen; blocks the per-frame auto-enable until the plane is gone */
+	bool finger_mask_sysfs_off;
 	int finger_mask;
 	int fp_green_circle;
 	int panel_hbm_entry_delay; //hbm entry delay/ unit = vsync
