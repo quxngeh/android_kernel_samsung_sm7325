@@ -5034,6 +5034,8 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 	}
 
 	if (!cstate->fod_dim_layer) {
+		/* the FOD plane is gone: the next one may auto-enable again */
+		vdd->finger_mask_sysfs_off = false;
 		// Samsung fingerprint HBM
 		if (vdd->finger_mask && vdd->br_info.common_br.finger_mask_bl_level != 0 &&
 				!vdd->finger_mask_sysfs) {
@@ -5050,7 +5052,11 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 			pstates[plane_idx].stage++;
 
 	// Samsung fingerprint HBM
-	if (!vdd->finger_mask && vdd->br_info.common_br.finger_mask_bl_level == 0) {
+	/* Userspace just turned the mask off but SurfaceFlinger has not removed
+	 * the spot plane yet: do not light the mask again for that stale plane.
+	 */
+	if (!vdd->finger_mask && vdd->br_info.common_br.finger_mask_bl_level == 0 &&
+			!vdd->finger_mask_sysfs_off) {
 		vdd->br_info.common_br.finger_mask_bl_level = 331;
 		vdd->finger_mask = 1;
 		vdd->finger_mask_updated = true;
