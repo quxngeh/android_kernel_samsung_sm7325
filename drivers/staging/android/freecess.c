@@ -17,6 +17,7 @@
 #include <net/sock.h>
 #include <linux/hrtimer.h>
 #include <linux/proc_fs.h>
+#include <linux/sched.h>
 
 
 #define RET_OK   0
@@ -208,7 +209,11 @@ static void recv_handler(struct sk_buff *skb)
 	uid = (*NETLINK_CREDS(skb)).uid.val;
 	//only allow system user to communicate with Freecess kernel part.
 	if (uid != 1000) {
-		pr_err("freecess--uid: %d, permission denied\n", uid);
+		if (!uid)
+			pr_info_once("freecess: rejected uid 0 from %s[%d]\n",
+				     current->comm, task_pid_nr(current));
+		else
+			pr_err("freecess--uid: %d, permission denied\n", uid);
 		return;
 	}
 
