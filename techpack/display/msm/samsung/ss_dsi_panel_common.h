@@ -2195,6 +2195,7 @@ struct samsung_display_driver_data {
 
 	/* SAMSUNG_FINGERPRINT */
 	bool support_optical_fingerprint;
+	spinlock_t finger_mask_lock;
 	bool finger_mask_updated;
 	bool finger_mask_sysfs;
 	/* set when userspace turned the mask off while the FOD plane may still
