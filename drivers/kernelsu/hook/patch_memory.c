@@ -34,6 +34,16 @@
 
 // https://github.com/fuqiuluo/ovo/blob/f7da411458e87d32438dc14fce5a3313ed0c967e/ovo/mmuhack.c#L21
 
+// a52sxq: 5.4 arm64 lacks pmd_leaf/pud_leaf, and pmd_bad() is true for the
+// block mappings covering kernel rodata (sys_call_table), so the walk failed
+// with -ENOENT and the syscall table hook never installed.
+#ifndef pmd_leaf
+#define pmd_leaf(pmd) pmd_sect(pmd)
+#endif
+#ifndef pud_leaf
+#define pud_leaf(pud) pud_sect(pud)
+#endif
+
 // Translate a kernel virtual address to a physical address by walking the
 // init_mm page tables. Returns the physical address on success, or writes
 // a non-zero error to *err. Callers must check *err before using the result,
@@ -74,7 +84,7 @@ unsigned long phys_from_virt(unsigned long addr, int *err)
 #else
     pud = pud_offset(pgd, addr);
 #endif
-    if (pud_none(*pud) || pud_bad(*pud))
+    if (pud_none(*pud))
         goto fail;
     pr_debug("pud of 0x%lx p=0x%lx v=0x%lx", addr, (uintptr_t)pud,
              (uintptr_t)pud_val(*pud));
@@ -84,6 +94,8 @@ unsigned long phys_from_virt(unsigned long addr, int *err)
         return __pud_to_phys(*pud) + ((addr & ~PUD_MASK));
     }
 #endif
+    if (pud_bad(*pud))
+        goto fail;
 
     pmd = pmd_offset(pud, addr);
     pr_debug("pmd of 0x%lx p=0x%lx v=0x%lx", addr, (uintptr_t)pmd,
