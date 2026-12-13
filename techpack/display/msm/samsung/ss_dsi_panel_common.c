@@ -3353,6 +3353,7 @@ int ss_panel_off_post(struct samsung_display_driver_data *vdd)
 
 	LCD_INFO(vdd, "+\n");
 
+	spin_lock(&vdd->finger_mask_lock);
 	if (vdd->finger_mask)
 		vdd->finger_mask = 0;
 
@@ -3361,6 +3362,10 @@ int ss_panel_off_post(struct samsung_display_driver_data *vdd)
 
 	if (vdd->br_info.common_br.finger_mask_bl_level)
 		vdd->br_info.common_br.finger_mask_bl_level = 0;
+
+	vdd->finger_mask_sysfs_off = false;
+	vdd->finger_mask_updated = false;
+	spin_unlock(&vdd->finger_mask_lock);
 
 	vdd->display_on = false;
 
@@ -3373,9 +3378,6 @@ int ss_panel_off_post(struct samsung_display_driver_data *vdd)
 	/* Reset Self Display Status */
 	if (vdd->self_disp.reset_status)
 		vdd->self_disp.reset_status(vdd);
-
-	if (vdd->finger_mask)
-		vdd->finger_mask = false;
 
 	/* To prevent panel off without finger off */
 	if (vdd->br_info.common_br.finger_mask_hbm_on)
@@ -6834,8 +6836,10 @@ skip_bl_update:
 			 * in flight. Keep the update pending then, so the opposite
 			 * transition is still sent on the next kickoff/flush.
 			 */
+			spin_lock(&vdd->finger_mask_lock);
 			if (!!vdd->finger_mask == applied_on)
 				vdd->finger_mask_updated = 0;
+			spin_unlock(&vdd->finger_mask_lock);
 		}
 		if (backlight_origin == BACKLIGHT_FINGERMASK_OFF) {
 			if (panel->panel_mode == DSI_OP_CMD_MODE)
@@ -8110,6 +8114,7 @@ void ss_panel_init(struct dsi_panel *panel)
 		vdd->mdnie.mdnie_tune_state_dsi =
 			init_dsi_tcon_mdnie_class(vdd);
 
+	spin_lock_init(&vdd->finger_mask_lock);
 	spin_lock_init(&vdd->esd_recovery.irq_lock);
 
 	ss_panel_attach_set(vdd, true);

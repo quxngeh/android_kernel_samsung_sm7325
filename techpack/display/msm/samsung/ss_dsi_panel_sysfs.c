@@ -4561,38 +4561,32 @@ static ssize_t ss_finger_hbm_store(struct device *dev,
 		return size;
 	}
 
-	sscanf(buf, "%d", &value);
+	if (kstrtoint(buf, 10, &value))
+		return -EINVAL;
 
-	// brightness value > 0 means enabled
-	if (vdd->finger_mask == 0) {
-		if (value > 0) {
-			LCD_INFO(vdd,"mask_bl_level value : %d\n", value);
+	LCD_INFO(vdd,"mask_bl_level value : %d\n", value);
+
+	spin_lock(&vdd->finger_mask_lock);
+	if (value > 0) {
+		/* The CRTC may have enabled the spot first. Take ownership even
+		 * at the same level, without sending a second HBM command.
+		 */
+		vdd->finger_mask_sysfs = true;
+		vdd->finger_mask_sysfs_off = false;
+		if (!vdd->finger_mask ||
+		    vdd->br_info.common_br.finger_mask_bl_level != value) {
 			vdd->br_info.common_br.finger_mask_bl_level = value;
-			/* publish sysfs ownership before enabling the mask so the
-			 * per-frame CRTC auto-disable can never observe a sysfs-set
-			 * mask without the flag set (ordering vs atomic checks)
-			 */
-			vdd->finger_mask_sysfs = true;
-			vdd->finger_mask_sysfs_off = false;
-			smp_wmb();
 			vdd->finger_mask = 1;
 			vdd->finger_mask_updated = true;
-		} else {
-			LCD_ERR(vdd, "mask already disabled");
 		}
 	} else if (vdd->finger_mask) {
-		if (value <= 0) {
-			LCD_INFO(vdd,"mask_bl_level value : %d\n", value);
-			vdd->br_info.common_br.finger_mask_bl_level = value;
-			vdd->finger_mask_sysfs_off = true;
-			smp_wmb();
-			vdd->finger_mask = 0;
-			vdd->finger_mask_updated = true;
-			vdd->finger_mask_sysfs = false;
-		} else {
-			LCD_ERR(vdd, "mask already enabled");
-		}
+		vdd->finger_mask_sysfs_off = true;
+		vdd->br_info.common_br.finger_mask_bl_level = 0;
+		vdd->finger_mask = 0;
+		vdd->finger_mask_updated = true;
+		vdd->finger_mask_sysfs = false;
 	}
+	spin_unlock(&vdd->finger_mask_lock);
 
 	return size;
 
@@ -4657,6 +4651,7 @@ static unsigned int oplus_aod_light_mode;
 static void oplus_display_fod_set(struct samsung_display_driver_data *vdd,
 		bool enable)
 {
+	spin_lock(&vdd->finger_mask_lock);
 	if (enable) {
 		if (vdd->br_info.common_br.finger_mask_bl_level <
 				SS_FOD_BL_FLOOR)
@@ -4678,6 +4673,8 @@ static void oplus_display_fod_set(struct samsung_display_driver_data *vdd,
 		vdd->finger_mask = 0;
 		vdd->finger_mask_updated = true;
 	}
+
+	spin_unlock(&vdd->finger_mask_lock);
 
 	LCD_INFO(vdd, "[OPLUS_DISPLAY] fod %s (mask %d, bl_level %d)\n",
 		enable ? "on" : "off", vdd->finger_mask,

@@ -5034,6 +5034,7 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 	}
 
 	if (!cstate->fod_dim_layer) {
+		spin_lock(&vdd->finger_mask_lock);
 		/* the FOD plane is gone: the next one may auto-enable again */
 		vdd->finger_mask_sysfs_off = false;
 		// Samsung fingerprint HBM
@@ -5044,6 +5045,7 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 			vdd->finger_mask_updated = true;
 			SDE_DEBUG("[FINGER_MASK] disabled mask");
 		}
+		spin_unlock(&vdd->finger_mask_lock);
 		return;
 	}
 
@@ -5055,6 +5057,7 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 	/* Userspace just turned the mask off but SurfaceFlinger has not removed
 	 * the spot plane yet: do not light the mask again for that stale plane.
 	 */
+	spin_lock(&vdd->finger_mask_lock);
 	if (!vdd->finger_mask && vdd->br_info.common_br.finger_mask_bl_level == 0 &&
 			!vdd->finger_mask_sysfs_off) {
 		vdd->br_info.common_br.finger_mask_bl_level = 331;
@@ -5063,6 +5066,7 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 		vdd->finger_mask_sysfs = false;
 		SDE_DEBUG("[FINGER_MASK] enabled mask");
 	}
+	spin_unlock(&vdd->finger_mask_lock);
 }
 
 static int _sde_crtc_atomic_check_pstates(struct drm_crtc *crtc,
