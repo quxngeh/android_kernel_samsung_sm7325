@@ -111,20 +111,24 @@ MAKE=(make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- -j"$JOB
 
 log "Generating .config"
 "${MAKE[@]}" vendor/lineage-a52sxq_defconfig >/dev/null
-# The shipped kernels are built without LTO/CFI (verified against the running
-# kernel's /proc/config.gz); the defconfig enables ThinLTO.
-scripts/config --file .config -d LTO -d LTO_CLANG -d THINLTO -d CFI_CLANG \
-    -d CFI_CLANG_SHADOW -e LTO_NONE
+# Keep ThinLTO enabled from defconfig for performance, while keeping CFI off.
+scripts/config --file .config -e LTO -e LTO_CLANG -e THINLTO -d LTO_NONE \
+    -d CFI_CLANG -d CFI_CLANG_SHADOW
 if [ "$KSUNEXT" -eq 1 ]; then
     scripts/config --file .config -e KSU -d KSU_DEBUG -d KSU_MANUAL_SU -d KPM \
         -d KSU_DISABLE_MANAGER -d KSU_DISABLE_POLICY \
         -d KSU_MANUAL_HOOK -d KSU_KPROBES_HOOK -e KSU_SYSCALL_TABLE_HOOK
+elif [ -f drivers/kernelsu/Kconfig ]; then
+    # This branch defaults KSU to y even without --ksunext.
+    scripts/config --file .config -d KSU
 fi
 "${MAKE[@]}" olddefconfig >/dev/null
-grep -q '^CONFIG_LTO_NONE=y' .config || die "LTO is still enabled in .config"
+grep -q '^CONFIG_THINLTO=y' .config || die "ThinLTO is not enabled in .config"
 if [ "$KSUNEXT" -eq 1 ]; then
     grep -q '^CONFIG_KSU=y' .config || die "CONFIG_KSU did not stick in .config"
     grep -q '^CONFIG_KSU_SYSCALL_TABLE_HOOK=y' .config || die "syscall table hook not selected"
+elif grep -Eq '^CONFIG_KSU=(y|m)$' .config; then
+    die "refusing to label a KernelSU build as noroot"
 fi
 echo "config OK (ksunext=$KSUNEXT)"
 [ "$CONFIG_ONLY" -eq 0 ] || exit 0
