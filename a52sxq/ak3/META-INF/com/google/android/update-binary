@@ -212,9 +212,7 @@ setup_env() {
     cp -af /etc_link/* /etc;
     sed -i 's; / ; /system_root ;' /etc/fstab;
   fi;
-  ui_print "[ak3] setup_env: umount_all";
   umount_all;
-  ui_print "[ak3] setup_env: mount_all";
   mount_all;
   OLD_LD_PATH=$LD_LIBRARY_PATH;
   OLD_LD_PRE=$LD_PRELOAD;
@@ -239,7 +237,6 @@ setup_env() {
       ($(which getprop) | grep "$1" | cut -d[ -f3 | cut -d] -f1) 2>/dev/null;
     }
   fi;
-  ui_print "[ak3] setup_env: done";
 }
 restore_env() {
   $BOOTMODE && return 1;
@@ -316,7 +313,6 @@ do_devicecheck() {
   for testname in $(grep '^device.name.*=' anykernel.sh | cut -d= -f2-); do
     for devicename in $device $product $vendordevice $vendorproduct; do
       if [ "$devicename" == "$testname" ]; then
-        ui_print "$testname" " ";
         match=1;
         break 2;
       fi;
@@ -567,9 +563,7 @@ if [ -f version ]; then
   ui_printfile version;
   ui_print " ";
 fi;
-ui_print " " "AnyKernel3 by osm0sis @ xda-developers" " ";
 grep -oE 'AK_BASE.*' META-INF/com/google/android/updater-script >&2;
-ui_print " ";
 
 setup_env;
 
@@ -578,7 +572,6 @@ do_versioncheck;
 do_levelcheck;
 do_vendorlevelcheck;
 
-ui_print "Installing...";
 ash anykernel.sh;
 if [ $? != 0 ]; then
   abort;
@@ -587,14 +580,12 @@ fi;
 do_modules;
 
 debugging;
-ui_print " ";
-ui_print "[ak3] restore_env";
 restore_env;
 
 if [ "$(file_getprop anykernel.sh do.cleanup)" == 1 ]; then
   cleanup;
 fi;
 
-ui_print " " "Done!";
+ui_print "Done!";
 export PATH="$OLD_PATH";
 unset OLD_PATH OUTFD ZIPFILE;

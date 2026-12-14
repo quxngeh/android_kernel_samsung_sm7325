@@ -87,7 +87,6 @@ split_boot() {
   elif [ ! "$CUSTOMDD" ]; then
     CUSTOMDD="bs=1048576";
   fi;
-  ui_print "[ak3] split_boot: dumping $BLOCK";
   if [ -f "$BIN/nanddump" ]; then
     nanddump -f $BOOTIMG $BLOCK;
   else
@@ -97,7 +96,6 @@ split_boot() {
     abort "Dumping image failed. Aborting...";
   fi;
 
-  ui_print "[ak3] split_boot: unpacking boot.img";
   mkdir -p $SPLITIMG;
   cd $SPLITIMG;
   if [ -f "$BIN/unpackelf" ] && unpackelf -i $BOOTIMG -h -q 2>/dev/null; then
@@ -150,7 +148,6 @@ split_boot() {
   if [ $? != 0 -o "$splitfail" ]; then
     abort "Splitting image failed. Aborting...";
   fi;
-  ui_print "[ak3] split_boot: done";
   cd $AKHOME;
 }
 
@@ -483,7 +480,6 @@ flash_boot() {
       1) export PATCHVBMETAFLAG=true;;
       *) export PATCHVBMETAFLAG=false;;
     esac;
-    ui_print "[ak3] flash_boot: repacking boot image";
     magiskboot repack $nocompflag $BOOTIMG $AKHOME/boot-new.img;
   fi;
   if [ $? != 0 ]; then
@@ -527,7 +523,6 @@ flash_boot() {
   elif [ "$(wc -c < boot-new.img)" -gt "$(wc -c < boot.img)" ]; then
     abort "New image larger than target partition. Aborting...";
   fi;
-  ui_print "[ak3] flash_boot: writing $BLOCK";
   blockdev --setrw $BLOCK 2>/dev/null;
   if [ -f "$BIN/flash_erase" -a -f "$BIN/nandwrite" ]; then
     flash_erase $BLOCK 0 0;
@@ -541,7 +536,6 @@ flash_boot() {
   if [ $? != 0 ]; then
     abort "Flashing image failed. Aborting...";
   fi;
-  ui_print "[ak3] flash_boot: done";
 }
 
 # flash_generic <name>
