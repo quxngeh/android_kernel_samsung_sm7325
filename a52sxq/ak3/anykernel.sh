@@ -4,7 +4,7 @@
 ### AnyKernel setup
 # global properties
 properties() { '
-kernel.string=ColorOS port kernel 5.4.302-coloros (a52sxq, 18818dd-dirty-12100726)
+kernel.string=ColorOS kernel 5.4.302-coloros by quxng
 do.devicecheck=1
 do.modules=0
 do.systemless=1
@@ -40,15 +40,14 @@ PATCH_VBMETA_FLAG=auto;
 
 # import functions/variables and setup patching - see for reference (DO NOT REMOVE)
 . tools/ak3-core.sh;
-ui_print "[ak3] target boot=$BLOCK (slot=${SLOT_SUFFIX:-none})";
 
 # boot install
+ui_print "Unpacking boot image...";
 split_boot;
 
 # vendor kernel modules: install the vermagic-matched set BEFORE writing
 # the new boot image, so a failed mount aborts the zip without touching boot
-ui_print " ";
-ui_print "[ak3] vendor: preparing /vendor mount";
+ui_print "Mounting /vendor...";
 VENDOR=/vendor;
 for vblk in \
   /dev/block/mapper/vendor$SLOT_SUFFIX \
@@ -60,7 +59,6 @@ for vblk in \
   [ -e "$vblk" ] && blockdev --setrw "$vblk" >/dev/null 2>&1 || true;
 done;
 if ! mount | grep -q " $VENDOR "; then
-  ui_print "[ak3] vendor: mounting /vendor (10s timeout per attempt)";
   for vblk in \
     /dev/block/mapper/vendor$SLOT_SUFFIX \
     /dev/block/mapper/vendor \
@@ -77,7 +75,6 @@ if ! mount | grep -q " $VENDOR "; then
   fi;
 fi;
 if mount | grep -q " $VENDOR "; then
-  ui_print "[ak3] vendor: remounting /vendor rw";
   run_to 10 mount -o rw,remount "$VENDOR" >/dev/null 2>&1 || true;
 fi;
 MODDIR=$VENDOR/lib/modules;
@@ -88,7 +85,7 @@ if mount | grep -q " $VENDOR " && mkdir -p "$MODDIR" "$BAK" 2>/dev/null && touch
   VENDOR_RW=1;
 fi;
 if [ "$VENDOR_RW" = "1" ]; then
-  ui_print "[ak3] vendor: installing 87 modules from $AKHOME/modules";
+  ui_print "Installing kernel modules...";
   MODCOUNT=0;
   for m in "$AKHOME"/modules/*.ko; do
     [ -f "$m" ] || continue;
@@ -103,11 +100,10 @@ if [ "$VENDOR_RW" = "1" ]; then
   set_perm_recursive 0 0 755 644 "$MODDIR";
   set_perm_recursive 0 0 755 644 "$BAK";
   run_to 10 restorecon -R "$MODDIR" >/dev/null 2>&1 || true;
-  ui_print "- $MODCOUNT modules installed, previous set backed up to /vendor/lib/modules/backup-qgki";
 else
   abort "! Could not mount /vendor rw (timed out or read-only) - flash aborted, boot NOT touched. Use TWRP or flash-from-system/flash.sh.";
 fi;
 
-ui_print "- Writing boot image (ramdisk untouched, no repack)";
+ui_print "Flashing boot image...";
 flash_boot;
 ## end boot install

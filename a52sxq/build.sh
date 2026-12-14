@@ -167,9 +167,11 @@ for m in "$STAGE"/modules/*.ko; do
 done
 [ "$bad" -eq 0 ] || die "module vermagic does not match $KREL"
 
-label="a52sxq, $SHA"
-[ "$KSUNEXT" -eq 0 ] || label="$label, KernelSU Next"
-sed -i "s|^kernel.string=.*|kernel.string=ColorOS port kernel $KREL ($label)|" "$STAGE/anykernel.sh"
+if [ "$KSUNEXT" -eq 0 ]; then
+    sed -i "s|^kernel.string=.*|kernel.string=ColorOS kernel $KREL by quxng|" "$STAGE/anykernel.sh"
+else
+    sed -i "s|^kernel.string=.*|kernel.string=ColorOS kernel (KSU-Next) $KREL by quxng|" "$STAGE/anykernel.sh"
+fi
 
 mkdir -p "$OUT"
 ZIP="$OUT/a52sxq-$SHA-$VARIANT-AK3.zip"
