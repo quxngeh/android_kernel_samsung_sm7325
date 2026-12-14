@@ -4,8 +4,8 @@
 #
 #   git clone --depth=1 -b a52sxq-coloros \
 #       https://github.com/quxngeh/android_kernel_samsung_sm7325.git kernel
-#   cd kernel && ./a52sxq/build.sh            # no root      -> a52sxq-<sha>-noroot-AK3.zip
-#   ./a52sxq/build.sh --ksunext               # KernelSU Next -> a52sxq-<sha>-ksunext-AK3.zip (needs the
+#   cd kernel && ./a52sxq/build.sh            # no root      -> ColorOS-Kernel-<ver>-a52sxq-<YYYYMMDD>.zip
+#   ./a52sxq/build.sh --ksunext               # KernelSU Next -> ColorOS-Kernel-<ver>-a52sxq-KSUNext-<YYYYMMDD>.zip (needs the
 #                                             # a52sxq-coloros-ksunext branch)
 #
 # Works on Ubuntu 24.04 (x86_64 or arm64) and Debian 12. The toolchain is
@@ -174,7 +174,13 @@ else
 fi
 
 mkdir -p "$OUT"
-ZIP="$OUT/a52sxq-$SHA-$VARIANT-AK3.zip"
+KVER="${KREL%%-*}"
+BUILD_DATE="$(date +%Y%m%d)"
+if [ "$KSUNEXT" -eq 0 ]; then
+    ZIP="$OUT/ColorOS-Kernel-$KVER-a52sxq-$BUILD_DATE.zip"
+else
+    ZIP="$OUT/ColorOS-Kernel-$KVER-a52sxq-KSUNext-$BUILD_DATE.zip"
+fi
 rm -f "$ZIP"
 (cd "$STAGE" && zip -qr9 -X "$ZIP" .)
 {
