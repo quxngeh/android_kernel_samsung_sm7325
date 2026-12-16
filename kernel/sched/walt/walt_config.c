@@ -370,6 +370,22 @@ void walt_config(void)
 
 
 		soc_feat_unset(SOC_ENABLE_THERMAL_HALT_LOW_FREQ_BIT);
+	} else if (!strcmp(name, "SM7325")) {
+		/*
+		 * SM7325 (yupik): conservative battery-first profile matching
+		 * the msm-5.4 vendor defaults. Keep boost/uclamp thresholds
+		 * higher than the generic defaults to reduce idle residency.
+		 */
+		soc_feat_unset(SOC_ENABLE_CONSERVATIVE_BOOST_TOPAPP_BIT);
+		soc_feat_unset(SOC_ENABLE_CONSERVATIVE_BOOST_FG_BIT);
+		soc_feat_unset(SOC_ENABLE_UCLAMP_BOOSTED_BIT);
+		soc_feat_unset(SOC_ENABLE_PER_TASK_BOOST_ON_MID_BIT);
+		soc_feat_unset(SOC_ENABLE_COLOCATION_PLACEMENT_BOOST_BIT);
+		soc_feat_unset(SOC_ENABLE_PIPELINE_SWAPPING_BIT);
+		soc_feat_unset(SOC_ENABLE_THERMAL_HALT_LOW_FREQ_BIT);
+		sysctl_sched_min_task_util_for_boost = 60;
+		sysctl_sched_min_task_util_for_uclamp = 60;
+		sysctl_sched_min_task_util_for_colocation = 45;
 	}
 
 }
