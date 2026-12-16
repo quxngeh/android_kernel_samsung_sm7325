@@ -184,10 +184,15 @@ static void qcom_create_subsystem_stat_files(struct dentry *root,
 				    &qcom_subsystem_sleep_stats_fops);
 }
 
+struct qcom_stats_debugfs {
+	struct dentry *root;
+	struct dentry *legacy_rpmh_link;
+};
+
 static int qcom_stats_probe(struct platform_device *pdev)
 {
 	void __iomem *reg;
-	struct dentry *root;
+	struct qcom_stats_debugfs *dbg;
 	const struct stats_config *config;
 	struct stats_data *d;
 	int i;
@@ -205,15 +210,22 @@ static int qcom_stats_probe(struct platform_device *pdev)
 	if (!d)
 		return -ENOMEM;
 
+	dbg = devm_kzalloc(&pdev->dev, sizeof(*dbg), GFP_KERNEL);
+	if (!dbg)
+		return -ENOMEM;
+
 	for (i = 0; i < config->num_records; i++)
 		d[i].appended_stats_avail = config->appended_stats_avail;
 
-	root = debugfs_create_dir("qcom_stats", NULL);
+	dbg->root = debugfs_create_dir("qcom_stats", NULL);
+	/* msm-5.4 vendor scripts look for rpmh_stats/<stat>. */
+	dbg->legacy_rpmh_link = debugfs_create_symlink("rpmh_stats", NULL,
+						       "qcom_stats");
 
-	qcom_create_subsystem_stat_files(root, config);
-	qcom_create_soc_sleep_stat_files(root, reg, d, config);
+	qcom_create_subsystem_stat_files(dbg->root, config);
+	qcom_create_soc_sleep_stat_files(dbg->root, reg, d, config);
 
-	platform_set_drvdata(pdev, root);
+	platform_set_drvdata(pdev, dbg);
 
 	device_set_pm_not_required(&pdev->dev);
 
@@ -222,9 +234,10 @@ static int qcom_stats_probe(struct platform_device *pdev)
 
 static void qcom_stats_remove(struct platform_device *pdev)
 {
-	struct dentry *root = platform_get_drvdata(pdev);
+	struct qcom_stats_debugfs *dbg = platform_get_drvdata(pdev);
 
-	debugfs_remove_recursive(root);
+	debugfs_remove(dbg->legacy_rpmh_link);
+	debugfs_remove_recursive(dbg->root);
 }
 
 static const struct stats_config rpm_data = {
