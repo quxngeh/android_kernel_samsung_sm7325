@@ -1012,7 +1012,6 @@ static int pca9468_stop_charging(struct pca9468_charger *pca9468)
 		pca9468->timer_id = TIMER_ID_NONE;
 		pca9468->timer_period = 0;
 		mutex_unlock(&pca9468->lock);
-		__pm_relax(pca9468->monitor_ws);
 
 		/* Clear parameter */
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
@@ -1049,6 +1048,7 @@ static int pca9468_stop_charging(struct pca9468_charger *pca9468)
 		pca9468_set_wdt_enable(pca9468, WDT_DISABLE);
 #endif
 	}
+	__pm_relax(pca9468->monitor_ws);
 
 	pr_info("%s: END, ret=%d\n", __func__, ret);
 
@@ -3509,7 +3509,7 @@ static int pca9468_start_direct_charging(struct pca9468_charger *pca9468)
 	}
 #endif
 	/* wake lock */
-	__pm_stay_awake(pca9468->monitor_ws);
+	__pm_wakeup_event(pca9468->monitor_ws, 30000);
 
 	/* Preset charging configuration and TA condition */
 	ret = pca9468_preset_dcmode(pca9468);
