@@ -9,6 +9,9 @@ Applied as individual commits after the audit report:
 - P1: 5.4 perf compat for a52sxq (`TAOYAO_PERF_COMPAT` + DT include); legacy wake/interface Kconfig parity; forced 64K anon THP removed; debug/NFC/IPC logging trimmed; charging/power hot-path printk cleanup; MUIC/PDIC periodic debug register dumps stopped; UFS devfreq polling relaxed; ZRAM multi-compression enabled.
 - Additional vendor compat applied: `QRTR_NS_EXTENDED_LIMITS`, `ION_LEGACY_SYSFS_STATS`, and `UTS_QGKI_NETMGRD_COMPAT` extended to `MACH_SAMSUNG_SM7325`.
 - `sm5714_charger` periodic health/monitor register dumps are gated behind the `debug_regmap` module parameter (default off), so the `chg_print_regmap()` I2C read overhead is no longer paid on every health/monitor call.
+- `qcom_stats` now creates `/sys/kernel/debug/rpmh_stats -> qcom_stats` for legacy stat paths.
+
+See `audit/a52sxq-info-request.md` for the exact ADB commands and ROM-source questions needed from the on-device/ROM agent to resolve the remaining deferred items.
 
 KSU+SUSFS build note: `drivers/kernelsu/Kconfig` defaults `CONFIG_KSU_SUSFS_ENABLE_LOG=y` when `CONFIG_KSU_SUSFS` is enabled, and KernelSU's build script enables SUSFS after the board defconfig is loaded. The `# CONFIG_KSU_SUSFS_ENABLE_LOG is not set` line in `a52sxq_defconfig` covers the plain/non-SUSFS config. For the KSU+SUSFS flavor, also pass `-d CONFIG_KSU_SUSFS_ENABLE_LOG` to `scripts/config` (or disable logging in the KSU build fragment) before the final `olddefconfig`.
 
@@ -26,9 +29,10 @@ KSU+SUSFS build note: `drivers/kernelsu/Kconfig` defaults `CONFIG_KSU_SUSFS_ENAB
 
 ## 3. `qcom_stats` legacy debugfs aliases (`rpmh_stats`, `system_sleep/stats`)
 - **Files:** `drivers/soc/qcom/qcom_stats.c:187-220,230-261`.
-- **Why deferred:** Real 6.12 output is `/sys/kernel/debug/qcom_stats/{modem,adsp,adsp_island,cdsp,apss,aosd,cxsd,ddr}`. Some 5.4 vendor scripts expect `/sys/kernel/debug/rpmh_stats` or `/sys/kernel/debug/system_sleep/stats` with specific formatting. A symlink for `rpmh_stats` is easy but `system_sleep/stats` format depends on the vendor parser.
-- **Needed:** identify ColorOS/vendor scripts that read these paths, capture expected format, then add debugfs aliases/files in `qcom_stats_probe()` without changing real files.
-- **Verify:** `ls -l /sys/kernel/debug/qcom_stats/`, inspect legacy paths, run vendor diagnostic script if available.
+- **Applied:** `/sys/kernel/debug/rpmh_stats -> qcom_stats` symlink is now created/cleaned up by the driver.
+- **Still deferred:** `/sys/kernel/debug/system_sleep/stats` format/content depends on the vendor consumer. Real 6.12 output is `/sys/kernel/debug/qcom_stats/{modem,adsp,adsp_island,cdsp,apss,aosd,cxsd,ddr}`.
+- **Needed:** identify ColorOS/vendor scripts that read `system_sleep/stats` and capture expected format (see `audit/a52sxq-info-request.md` section 3), then add a debugfs file in `qcom_stats_probe()` without changing real files.
+- **Verify:** `ls -l /sys/kernel/debug/qcom_stats/ /sys/kernel/debug/rpmh_stats`, inspect `system_sleep/stats`, run vendor diagnostic script if available.
 
 ## 4. `sec_nfc` clk_req wake IRQ mode gating
 - **Files:** `techpack/nfc/sec_nfc/sec_nfc.c:544-578,1043-1057,1407-1429`, `a52sxq-nfc.dtsi:29-30`.
