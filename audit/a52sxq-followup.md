@@ -7,6 +7,8 @@ Items in the main audit that are too large, hardware-dependent, or risky to patc
 Applied as individual commits after the audit report:
 - P0: WALT default boost; SM7325 WALT profile + `size_mismatch` init; BCL zones enabled; RPMh `CONTROL_TCS 1`; `pca9468` wake lock; `sec_nfc` wake locks (plus logger callback guard); `msm_geni_serial` `geni_wake`; thermal legacy CPU cdev names + shared sensor zones; PSCI s2idle-only + RTC-parent alarmtimer.
 - P1: 5.4 perf compat for a52sxq (`TAOYAO_PERF_COMPAT` + DT include); legacy wake/interface Kconfig parity; forced 64K anon THP removed; debug/NFC/IPC logging trimmed; charging/power hot-path printk cleanup; MUIC/PDIC periodic debug register dumps stopped; UFS devfreq polling relaxed; ZRAM multi-compression enabled.
+- Additional vendor compat applied: `QRTR_NS_EXTENDED_LIMITS`, `ION_LEGACY_SYSFS_STATS`, and `UTS_QGKI_NETMGRD_COMPAT` extended to `MACH_SAMSUNG_SM7325`.
+- `sm5714_charger` periodic health/monitor register dumps are gated behind the `debug_regmap` module parameter (default off), so the `chg_print_regmap()` I2C read overhead is no longer paid on every health/monitor call.
 
 KSU+SUSFS build note: `drivers/kernelsu/Kconfig` defaults `CONFIG_KSU_SUSFS_ENABLE_LOG=y` when `CONFIG_KSU_SUSFS` is enabled, and KernelSU's build script enables SUSFS after the board defconfig is loaded. The `# CONFIG_KSU_SUSFS_ENABLE_LOG is not set` line in `a52sxq_defconfig` covers the plain/non-SUSFS config. For the KSU+SUSFS flavor, also pass `-d CONFIG_KSU_SUSFS_ENABLE_LOG` to `scripts/config` (or disable logging in the KSU build fragment) before the final `olddefconfig`.
 
@@ -30,7 +32,7 @@ KSU+SUSFS build note: `drivers/kernelsu/Kconfig` defaults `CONFIG_KSU_SUSFS_ENAB
 
 ## 4. `sec_nfc` clk_req wake IRQ mode gating
 - **Files:** `techpack/nfc/sec_nfc/sec_nfc.c:544-578,1043-1057,1407-1429`, `a52sxq-nfc.dtsi:29-30`.
-- **Why deferred:** Applied fixes bound `nfc_wake_lock`/`nfc_clk_wake_lock`, release on clk enable failure, and release stale locks on suspend. Permanently armed `enable_irq_wake(pdata->clk_irq)` at probe is required for NFC CLK_REQ wake from sleep; gating it by NFC mode risks breaking NFC wake/ESE transport if the power state machine transitions are not fully mapped.
+- **Why deferred:** Applied fixes bound `nfc_wake_lock`/`nfc_clk_wake_lock`, release on clk enable failure, and release stale locks on suspend. Permanently armed `enable_irq_wake(pdata->clk_irq)` at probe is required for NFC CLK_REQ wake from sleep; gating it by NFC mode risks breaking NFC wake/ESE transport. In particular, with `CONFIG_ESE_COLDRESET` the `SEC_NFC_MODE_OFF` path keeps VEN powered in DeepStby (`sec_nfc_set_mode()` lines 731-748), so the chip may still assert clk_req while userspace considers NFC "off".
 - **Needed:** trace NFC HAL ioctl/mode transitions (`SEC_NFC_SLEEP`, `SEC_NFC_WAKEUP`, `SEC_NFC_SET_NPT_MODE`) and check whether clk_req wake should be disabled while NFC is in full power-off, enabled only in NFC on/NPT mode. Test NFC tag read, screen-off NFC, and ESE transactions.
 - **Verify:** `wakeup_sources`, `dmesg | grep -i nfc`, NFC/ESE functional tests.
 
@@ -62,13 +64,13 @@ KSU+SUSFS build note: `drivers/kernelsu/Kconfig` defaults `CONFIG_KSU_SUSFS_ENAB
 - **Why deferred:** Applied fixes remove forced 64K anon THP and enable `ZRAM_MULTI_COMP`. Further tuning (LZ4 vs zstd recompression policy, swappiness, MGLRU min_ttl) should be data-driven under ColorOS 17 memory pressure.
 - **Verify:** `zram0` `comp_algorithm`, `mm_stat`, `/proc/swaps`, `vmstat` pswpin/pswpout, `thp_fault_alloc/split`, app launch/jank and standby drain measurements.
 
-## 10. Additional 5.4 vendor compatibility options not included in applied patch
-- Check whether `QRTR_NS_EXTENDED_LIMITS`, ION legacy/64K options, or other legacy sysfs/device-name compat options are still needed for ColorOS 17 userspace on a52sxq. Search tree Kconfig for `MACH_XIAOMI_TAOYAO` gates and compare against `taoyao_defconfig` + vendor `post_boot` scripts. Only enable after confirming the matching 5.4 consumers exist in Samsung vendor partition.
+## 10. Remaining additional 5.4 vendor compatibility options
+- **Applied:** `QRTR_NS_EXTENDED_LIMITS` (`net/qrtr/Kconfig`), `ION_LEGACY_SYSFS_STATS` (`drivers/staging/android/ion/Kconfig`), and `UTS_QGKI_NETMGRD_COMPAT` (`init/Kconfig`) now also enable for `MACH_SAMSUNG_SM7325`.
+- **Still deferred:** `ION_MSM_SYSTEM_HEAP_64K_MAX_ORDER` changes the system-heap page-pool orders from `{9,4,0}` to `{4,0}`; enable only after measuring ION allocation behavior/performance on a52sxq. Xiaomi-specific interfaces (`MI_THERMAL_*`, `MI_MEMORY_SYSFS`, `DEBUG_POWER_MI`, Xiaomi HID/techpack defaults) are deliberately not enabled for Samsung. Compare against Samsung vendor `post_boot`/userspace consumers before adding anything else gated on `MACH_XIAOMI_TAOYAO`.
 
-## 11. `sm5714_charger` regmap dump on every health/monitor call
-- **Files:** `drivers/power/supply/samsung/sm5714_charger.c:378-408,554,643`.
-- **Why deferred:** Applied print fixes convert hot-path `pr_info` and disable periodic MUIC/PDIC register dumps. `chg_print_regmap()` still performs 32+17 I2C register reads before `pr_debug` on every health/monitor call, because the function is called unconditionally and `pr_debug` args are evaluated. Gating it behind a module parameter or `dyndbg` check is straightforward but needs care to preserve the Samsung health log requirement on debug builds.
-- **Needed:** add a static `bool chg_regdump_enabled` module parameter or use `if (pr_debug_enabled)` style guard (or wrappers) so I2C dump reads only occur when debug logging is actually on. Verify Battery Health still works.
+## 11. `sm5714_charger` regmap dump on every health/monitor call (fixed)
+- **Files:** `drivers/power/supply/samsung/sm5714_charger.c`.
+- **Status:** Fixed. `chg_print_regmap()` is gated behind a `debug_regmap` module parameter (default off), so the periodic health/monitor path no longer performs 32+17 I2C register reads unless explicitly enabled for debugging.
 
 ## 12. `msm_geni_serial` `sys_suspend` `-EBUSY` policy
 - **Files:** `drivers/tty/serial/msm_geni_serial.c:7048-7062`, `1836-1868`.
