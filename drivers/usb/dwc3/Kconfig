@@ -199,7 +199,7 @@ config USB_DWC3_MSM
 	  Say 'Y' or 'M' if you have one such device.
 
 config USB_DWC3_MSM_DATA_ENABLED_ATTR
-	def_bool MACH_XIAOMI_TAOYAO
+	def_bool MACH_XIAOMI_TAOYAO || MACH_SAMSUNG_SM7325
 
 config USB_DWC3_MI_GS_CMD_CHECK
 	bool "Reconnect when an MTP GET_DEVICE_STATUS does not finish (Xiaomi)"
