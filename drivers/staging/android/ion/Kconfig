@@ -12,7 +12,7 @@ menuconfig ION
 	  say N here.
 
 config ION_LEGACY_SYSFS_STATS
-	def_bool MACH_XIAOMI_TAOYAO
+	def_bool MACH_XIAOMI_TAOYAO || MACH_SAMSUNG_SM7325
 	depends on ION
 
 source "drivers/staging/android/ion/heaps/Kconfig"
