@@ -19,7 +19,7 @@ static void create_freq_to_cost_pd(struct em_perf_domain *pd)
 	struct walt_sched_cluster *cluster = cpu_cluster(cpu);
 	struct em_perf_table *em_table = rcu_dereference(pd->em_table);
 	struct em_perf_state *ps;
-	bool size_mismatch;
+	bool size_mismatch = false;
 
 	if (pd->nr_perf_states > soc_cluster_freq_table_size[cluster->id])
 		size_mismatch = true;
