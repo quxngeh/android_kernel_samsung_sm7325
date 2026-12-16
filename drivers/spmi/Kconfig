@@ -46,6 +46,6 @@ config SPMI_MTK_PMIF
 	  other devices that have the SPMI interface.
 
 config SPMI_LEGACY_BUS_PREFIX
-	def_bool MACH_XIAOMI_TAOYAO
+	def_bool MACH_XIAOMI_TAOYAO || MACH_SAMSUNG_SM7325
 
 endif

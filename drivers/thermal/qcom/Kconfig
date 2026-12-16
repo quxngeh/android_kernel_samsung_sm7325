@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 config QCOM_TSENS_NO_WAKEUP_SOURCE
-	def_bool MACH_XIAOMI_TAOYAO
+	def_bool MACH_XIAOMI_TAOYAO || MACH_SAMSUNG_SM7325
 
 config QCOM_TSENS
 	tristate "Qualcomm TSENS Temperature Alarm"
