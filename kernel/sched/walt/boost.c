@@ -348,6 +348,6 @@ done:
 
 void walt_boost_init(void)
 {
-	/* force call the callbacks for default boost */
-	sched_set_boost(FULL_THROTTLE_BOOST);
+	/* default to unboosted; PowerHAL/WALT sysfs owns runtime boost */
+	sched_set_boost(NO_BOOST);
 }
