@@ -83,7 +83,7 @@ static int pca9468_read_reg(struct pca9468_charger *pca9468, int reg, void *val)
 	ret = regmap_read(pca9468->regmap, reg, val);
 	mutex_unlock(&pca9468->i2c_lock);
 	if (ret < 0)
-		pr_debug("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		pr_err_ratelimited("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
 	return ret;
 }
 
@@ -95,7 +95,7 @@ static int pca9468_bulk_read_reg(struct pca9468_charger *pca9468, int reg, void 
 	ret = regmap_bulk_read(pca9468->regmap, reg, val, count);
 	mutex_unlock(&pca9468->i2c_lock);
 	if (ret < 0)
-		pr_debug("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		pr_err_ratelimited("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
 	return ret;
 }
 static int pca9468_write_reg(struct pca9468_charger *pca9468, int reg, u8 val)
@@ -106,7 +106,7 @@ static int pca9468_write_reg(struct pca9468_charger *pca9468, int reg, u8 val)
 	ret = regmap_write(pca9468->regmap, reg, val);
 	mutex_unlock(&pca9468->i2c_lock);
 	if (ret < 0)
-		pr_debug("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		pr_err_ratelimited("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
 	return ret;
 }
 
@@ -130,7 +130,7 @@ static int pca9468_update_reg(struct pca9468_charger *pca9468, int reg, u8 mask,
 	}
 	mutex_unlock(&pca9468->i2c_lock);
 	if (ret < 0)
-		pr_debug("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		pr_err_ratelimited("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
 	return ret;
 }
 static int pca9468_read_adc(struct pca9468_charger *pca9468, u8 adc_ch);
