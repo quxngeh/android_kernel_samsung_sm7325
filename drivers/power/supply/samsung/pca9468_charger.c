@@ -46,6 +46,10 @@
 #include <linux/usb/usbpd.h>		// Use Qualcomm USBPD PHY
 #endif
 
+static bool pca9468_debug_regs;
+module_param(pca9468_debug_regs, bool, 0644);
+MODULE_PARM_DESC(pca9468_debug_regs, "Dump PCA9468 registers and charging state to dmesg");
+
 #ifdef CONFIG_USBPD_PHY_QCOM
 static int pca9468_usbpd_setup(struct pca9468_charger *pca9468);
 #endif
@@ -79,7 +83,7 @@ static int pca9468_read_reg(struct pca9468_charger *pca9468, int reg, void *val)
 	ret = regmap_read(pca9468->regmap, reg, val);
 	mutex_unlock(&pca9468->i2c_lock);
 	if (ret < 0)
-		pr_info("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		pr_debug("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
 	return ret;
 }
 
@@ -91,7 +95,7 @@ static int pca9468_bulk_read_reg(struct pca9468_charger *pca9468, int reg, void 
 	ret = regmap_bulk_read(pca9468->regmap, reg, val, count);
 	mutex_unlock(&pca9468->i2c_lock);
 	if (ret < 0)
-		pr_info("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		pr_debug("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
 	return ret;
 }
 static int pca9468_write_reg(struct pca9468_charger *pca9468, int reg, u8 val)
@@ -102,7 +106,7 @@ static int pca9468_write_reg(struct pca9468_charger *pca9468, int reg, u8 val)
 	ret = regmap_write(pca9468->regmap, reg, val);
 	mutex_unlock(&pca9468->i2c_lock);
 	if (ret < 0)
-		pr_info("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		pr_debug("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
 	return ret;
 }
 
@@ -115,18 +119,18 @@ static int pca9468_update_reg(struct pca9468_charger *pca9468, int reg, u8 mask,
 	ret = regmap_update_bits(pca9468->regmap, reg, mask, val);
 	if (reg == PCA9468_REG_START_CTRL && mask == PCA9468_BIT_STANDBY_EN) {
 		if (val == PCA9468_STANDBY_DONOT) {
-			pr_info("%s: PCA9468_STANDBY_DONOT 50ms\n", __func__);
+			pr_debug("%s: PCA9468_STANDBY_DONOT 50ms\n", __func__);
 			/* Wait 50ms, first to keep the start-up sequence */
 			msleep(50);
 		} else {
-			pr_info("%s: PCA9468_STANDBY_FORCED 5ms\n", __func__);
+			pr_debug("%s: PCA9468_STANDBY_FORCED 5ms\n", __func__);
 			/* Wait 5ms to keep the shutdown sequence */
 			usleep_range(5000, 6000);
 		}
 	}
 	mutex_unlock(&pca9468->i2c_lock);
 	if (ret < 0)
-		pr_info("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		pr_debug("%s: reg(0x%x), ret(%d)\n", __func__, reg, ret);
 	return ret;
 }
 static int pca9468_read_adc(struct pca9468_charger *pca9468, u8 adc_ch);
@@ -191,6 +195,9 @@ static void pca9468_test_read(struct pca9468_charger *pca9468)
 	unsigned int val;
 	char str[1024] = { 0, };
 
+	if (!pca9468_debug_regs)
+		return;
+
 	if (pca9468->pdata->chgen_gpio >= 0)
 		sprintf(str + strlen(str), "[DC_CPEN:%d]", gpio_get_value(pca9468->pdata->chgen_gpio));
 
@@ -204,7 +211,7 @@ static void pca9468_test_read(struct pca9468_charger *pca9468)
 		sprintf(str + strlen(str), "[0x%02x]0x%02x, ", address, val);
 	}
 
-	pr_info("## pca9468 : %s\n", str);
+	pr_debug("## pca9468 : %s\n", str);
 }
 
 static void pca9468_monitor_work(struct pca9468_charger *pca9468)
@@ -220,7 +227,7 @@ static void pca9468_monitor_work(struct pca9468_charger *pca9468)
 	pca9468_read_adc(pca9468, ADCCH_VBAT);
 	pca9468_read_adc(pca9468, ADCCH_DIETEMP);
 
-	pr_info("%s: state(%s), iin_cc(%dmA), v_float(%dmV), vbat(%dmV), vin(%dmV), iin(%dmA), die_temp(%d), isys(%dmA), pps_requested(%d/%dmV/%dmA)", __func__,
+	pr_debug("%s: state(%s), iin_cc(%dmA), v_float(%dmV), vbat(%dmV), vin(%dmV), iin(%dmA), die_temp(%d), isys(%dmA), pps_requested(%d/%dmV/%dmA)", __func__,
 		charging_state_str[pca9468->charging_state],
 		pca9468->iin_cc / PCA9468_SEC_DENOM_U_M, pca9468->pdata->v_float / PCA9468_SEC_DENOM_U_M,
 		pca9468->adc_val[ADCCH_VBAT], pca9468->adc_val[ADCCH_VIN],
@@ -244,7 +251,7 @@ static void pca9468_set_wdt_enable(struct pca9468_charger *pca9468, bool enable)
 	val = enable << MASK2SHIFT(PCA9468_BIT_WATCHDOG_EN);
 	ret = pca9468_update_reg(pca9468, PCA9468_REG_SAFETY_CTRL,
 			PCA9468_BIT_WATCHDOG_EN, val);
-	pr_info("%s: set wdt enable = %d\n", __func__, enable);
+	pr_debug("%s: set wdt enable = %d\n", __func__, enable);
 }
 
 static void pca9468_set_wdt_timer(struct pca9468_charger *pca9468, int time)
@@ -255,7 +262,7 @@ static void pca9468_set_wdt_timer(struct pca9468_charger *pca9468, int time)
 	val = time << MASK2SHIFT(PCA9468_BIT_WATCHDOG_CFG);
 	ret = pca9468_update_reg(pca9468, PCA9468_REG_SAFETY_CTRL,
 			PCA9468_BIT_WATCHDOG_CFG, val);
-	pr_info("%s: set wdt time = %d\n", __func__, time);
+	pr_debug("%s: set wdt time = %d\n", __func__, time);
 }
 
 static void pca9468_check_wdt_control(struct pca9468_charger *pca9468)
@@ -291,7 +298,7 @@ static void pca9468_wdt_control_work(struct work_struct *work)
 
 	client->addr = 0xff;
 
-	pr_info("## %s: disable client addr (vin:%dmV, iin:%dmA)\n",
+	pr_debug("## %s: disable client addr (vin:%dmV, iin:%dmA)\n",
 		__func__, vin / PCA9468_SEC_DENOM_U_M, iin / PCA9468_SEC_DENOM_U_M);
 }
 
@@ -305,7 +312,7 @@ static void pca9468_set_done(struct pca9468_charger *pca9468, bool enable)
 		POWER_SUPPLY_EXT_PROP_DIRECT_DONE, value);
 
 	if (ret < 0)
-		pr_info("%s: error set_done, ret=%d\n", __func__, ret);
+		pr_debug("%s: error set_done, ret=%d\n", __func__, ret);
 }
 
 static void pca9468_set_switching_charger(struct pca9468_charger *pca9468, bool enable)
@@ -318,7 +325,7 @@ static void pca9468_set_switching_charger(struct pca9468_charger *pca9468, bool 
 		POWER_SUPPLY_EXT_PROP_CHARGING_ENABLED_DC, value);
 
 	if (ret < 0)
-		pr_info("%s: error switching_charger, ret=%d\n", __func__, ret);
+		pr_debug("%s: error switching_charger, ret=%d\n", __func__, ret);
 }
 #else
 static int pca9468_set_switching_charger( bool enable,
@@ -330,7 +337,7 @@ static int pca9468_set_switching_charger( bool enable,
 	struct power_supply *psy_swcharger;
 	union power_supply_propval val;
 
-	pr_info("%s: enable=%d, iin=%d, ichg=%d, vfloat=%d\n",
+	pr_debug("%s: enable=%d, iin=%d, ichg=%d, vfloat=%d\n",
 		__func__, enable, input_current, charging_current, vfloat);
 
 	/* Insert Code */
@@ -388,7 +395,7 @@ static int pca9468_set_switching_charger( bool enable,
 	}
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 #endif
@@ -413,7 +420,7 @@ static int pca9468_get_switching_charger_property(enum power_supply_property pro
 	ret = power_supply_get_property(psy_swcharger, prop, val);
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 #endif
@@ -448,7 +455,7 @@ static int pca9468_send_pd_message(struct pca9468_charger *pca9468, unsigned int
 #ifdef CONFIG_USBPD_PHY_QCOM
 	/* check the phandle */
 	if (pca9468->pd == NULL) {
-		pr_info("%s: get phandle\n", __func__);
+		pr_debug("%s: get phandle\n", __func__);
 		ret = pca9468_usbpd_setup(pca9468);
 		if (ret != 0) {
 			dev_err(pca9468->dev, "Error usbpd setup!\n");
@@ -467,14 +474,14 @@ static int pca9468_send_pd_message(struct pca9468_charger *pca9468, unsigned int
 		goto out;
 	}
 
-	pr_info("%s: msg_type=%d, ta_cur=%d, ta_vol=%d, ta_objpos=%d\n",
+	pr_debug("%s: msg_type=%d, ta_cur=%d, ta_vol=%d, ta_objpos=%d\n",
 		__func__, msg_type, pca9468->ta_cur, pca9468->ta_vol, pca9468->ta_objpos);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pdo_idx = pca9468->ta_objpos;
 	pps_vol = pca9468->ta_vol / PCA9468_SEC_DENOM_U_M;
 	pps_cur = pca9468->ta_cur / PCA9468_SEC_DENOM_U_M;
-	pr_info("## %s: msg_type=%d, pdo_idx=%d, pps_vol=%dmV(max_vol=%dmV), pps_cur=%dmA(max_cur=%dmA)\n",
+	pr_debug("## %s: msg_type=%d, pdo_idx=%d, pps_vol=%dmV(max_vol=%dmV), pps_cur=%dmA(max_cur=%dmA)\n",
 		__func__, msg_type, pdo_idx,
 		pps_vol, pca9468->pdo_max_voltage,
 		pps_cur, pca9468->pdo_max_current);
@@ -493,7 +500,7 @@ static int pca9468_send_pd_message(struct pca9468_charger *pca9468, unsigned int
 #elif IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 		ret = sec_pd_select_pps(pdo_idx, pps_vol, pps_cur);
 		if (ret == -EBUSY) {
-			pr_info("%s: request again ret=%d\n", __func__, ret);
+			pr_debug("%s: request again ret=%d\n", __func__, ret);
 			msleep(100);
 			ret = sec_pd_select_pps(pdo_idx, pps_vol, pps_cur);
 		}
@@ -526,7 +533,7 @@ static int pca9468_send_pd_message(struct pca9468_charger *pca9468, unsigned int
 #elif IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 		ret = sec_pd_select_pps(pdo_idx, pps_vol, pps_cur);
 		if (ret == -EBUSY) {
-			pr_info("%s: request again ret=%d\n", __func__, ret);
+			pr_debug("%s: request again ret=%d\n", __func__, ret);
 			msleep(100);
 			ret = sec_pd_select_pps(pdo_idx, pps_vol, pps_cur);
 		}
@@ -554,7 +561,7 @@ out:
 		ret = -EINVAL;
 	}
 
-	pr_info("%s: ret=%d\n", __func__, ret);
+	pr_debug("%s: ret=%d\n", __func__, ret);
 	mutex_unlock(&pca9468->lock);
 	return ret;
 }
@@ -576,7 +583,7 @@ static int pca9468_get_apdo_max_power(struct pca9468_charger *pca9468)
 #ifdef CONFIG_USBPD_PHY_QCOM
 	/* check the phandle */
 	if (pca9468->pd == NULL) {
-		pr_info("%s: get phandle\n", __func__);
+		pr_debug("%s: get phandle\n", __func__);
 		ret = pca9468_usbpd_setup(pca9468);
 		if (ret != 0) {
 			dev_err(pca9468->dev, "Error usbpd setup!\n");
@@ -595,7 +602,7 @@ static int pca9468_get_apdo_max_power(struct pca9468_charger *pca9468)
 	pca9468->ta_max_cur = ta_max_cur_ma * PCA9468_SEC_DENOM_U_M;
 	pca9468->ta_max_pwr = ta_max_pwr_uw;
 
-	pr_info("%s: ta_max_vol=%d, ta_max_cur=%d, ta_max_pwr=%d\n",
+	pr_debug("%s: ta_max_vol=%d, ta_max_cur=%d, ta_max_pwr=%d\n",
 		__func__, pca9468->ta_max_vol, pca9468->ta_max_cur, pca9468->ta_max_pwr);
 
 	pca9468->pdo_index = pca9468->ta_objpos;
@@ -724,7 +731,7 @@ static int pca9468_read_adc(struct pca9468_charger *pca9468, u8 adc_ch)
 	}
 
 error:
-	pr_info("%s: adc_ch=%d, convert_val=%d\n", __func__, adc_ch, conv_adc);
+	pr_debug("%s: adc_ch=%d, convert_val=%d\n", __func__, adc_ch, conv_adc);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	if (adc_ch == ADCCH_DIETEMP)
@@ -740,12 +747,12 @@ static int pca9468_set_vfloat(struct pca9468_charger *pca9468, unsigned int v_fl
 {
 	int ret, val;
 
-	pr_info("%s: vfloat=%d\n", __func__, v_float);
+	pr_debug("%s: vfloat=%d\n", __func__, v_float);
 
 	/* v float voltage */
 	if (v_float < PCA9468_VFLOAT_MIN) {
 		v_float = PCA9468_VFLOAT_MIN;
-		pr_info("%s: -> vfloat=%d\n", __func__, v_float);
+		pr_debug("%s: -> vfloat=%d\n", __func__, v_float);
 	}
 	val = PCA9468_V_FLOAT(v_float);
 	ret = pca9468_write_reg(pca9468, PCA9468_REG_V_FLOAT, val);
@@ -756,12 +763,12 @@ static int pca9468_set_charging_current(struct pca9468_charger *pca9468, unsigne
 {
 	int ret, val;
 
-	pr_info("%s: ichg=%d\n", __func__, ichg);
+	pr_debug("%s: ichg=%d\n", __func__, ichg);
 
 	/* charging current */
 	if (ichg > PCA9468_ICHG_CFG_MAX) {
 		ichg = PCA9468_ICHG_CFG_MAX;
-		pr_info("%s: -> ichg=%d\n", __func__, ichg);
+		pr_debug("%s: -> ichg=%d\n", __func__, ichg);
 	}
 	val = PCA9468_ICHG_CFG(ichg);
 	ret = pca9468_update_reg(pca9468, PCA9468_REG_ICHG_CTRL, PCA9468_BIT_ICHG_CFG, val);
@@ -772,7 +779,7 @@ static int pca9468_set_input_current(struct pca9468_charger *pca9468, unsigned i
 {
 	int ret, val;
 
-	pr_info("%s: iin=%d\n", __func__, iin);
+	pr_debug("%s: iin=%d\n", __func__, iin);
 
 	/* input current */
 	/* round off and increase one step */
@@ -785,7 +792,7 @@ static int pca9468_set_input_current(struct pca9468_charger *pca9468, unsigned i
 		val = 0x32;	/* maximum value is 5A */
 
 	ret = pca9468_update_reg(pca9468, PCA9468_REG_IIN_CTRL, PCA9468_BIT_IIN_CFG, val);
-	pr_info("%s: real iin_cfg=%d\n", __func__, val*PCA9468_IIN_CFG_STEP);
+	pr_debug("%s: real iin_cfg=%d\n", __func__, val*PCA9468_IIN_CFG_STEP);
 	return ret;
 }
 
@@ -794,26 +801,26 @@ static int pca9468_softreset(struct pca9468_charger *pca9468)
 	int ret, val;
 	u8 reg_val[10]; /* Dump for control register */
 
-	pr_info("%s: do soft reset\n", __func__);
+	pr_debug("%s: do soft reset\n", __func__);
 
 	/* Check revision information */
 	if (pca9468->revision == REV_B4) {
 		// Check the current register before softreset */
-		pr_info("%s: Before softreset\n", __func__);
+		pr_debug("%s: Before softreset\n", __func__);
 		/* Read all control registers for debugging */
 		ret = pca9468_bulk_read_reg(pca9468, PCA9468_REG_INT1, &reg_val[PCA9468_REG_INT1], 7);
 		if (ret < 0)
 			goto error;
-		pr_info("%s: status reg[1]=0x%x,[2]=0x%x,[3]=0x%x,[4]=0x%x,[5]=0x%x,[6]=0x%x,[7]=0x%x\n",
+		pr_debug("%s: status reg[1]=0x%x,[2]=0x%x,[3]=0x%x,[4]=0x%x,[5]=0x%x,[6]=0x%x,[7]=0x%x\n",
 			__func__, reg_val[1], reg_val[2], reg_val[3], reg_val[4], reg_val[5], reg_val[6], reg_val[7]);
 
 		ret = pca9468_bulk_read_reg(pca9468, PCA9468_REG_IIN_CTRL, reg_val, 10);
 		if (ret < 0)
 			goto error;
 
-		pr_info("%s: control reg[0x21]=0x%x,[0x22]=0x%x,[0x23]=0x%x,[0x24]=0x%x,[0x25]=0x%x\n",
+		pr_debug("%s: control reg[0x21]=0x%x,[0x22]=0x%x,[0x23]=0x%x,[0x24]=0x%x,[0x25]=0x%x\n",
 			__func__, reg_val[0], reg_val[1], reg_val[2], reg_val[3], reg_val[4]);
-		pr_info("%s: control reg[0x26]=0x%x,[0x27]=0x%x,[0x28]=0x%x,[0x29]=0x%x,[0x2A]=0x%x\n",
+		pr_debug("%s: control reg[0x26]=0x%x,[0x27]=0x%x,[0x28]=0x%x,[0x29]=0x%x,[0x2A]=0x%x\n",
 			__func__, reg_val[5], reg_val[6], reg_val[7], reg_val[8], reg_val[9]);
 
 		/* Do softreset */
@@ -842,21 +849,21 @@ static int pca9468_softreset(struct pca9468_charger *pca9468)
 		/* Reset PCA9468 and all registers values go to POR values */
 		// Check the current register after softreset */
 		/* Read all control registers for debugging */
-		pr_info("%s: After softreset\n", __func__);
+		pr_debug("%s: After softreset\n", __func__);
 
 		ret = pca9468_bulk_read_reg(pca9468, PCA9468_REG_INT1, &reg_val[PCA9468_REG_INT1], 7);
 		if (ret < 0)
 			goto error;
-		pr_info("%s: status reg[1]=0x%x,[2]=0x%x,[3]=0x%x,[4]=0x%x,[5]=0x%x,[6]=0x%x,[7]=0x%x\n",
+		pr_debug("%s: status reg[1]=0x%x,[2]=0x%x,[3]=0x%x,[4]=0x%x,[5]=0x%x,[6]=0x%x,[7]=0x%x\n",
 			__func__, reg_val[1], reg_val[2], reg_val[3], reg_val[4], reg_val[5], reg_val[6], reg_val[7]);
 
 		ret = pca9468_bulk_read_reg(pca9468, PCA9468_REG_IIN_CTRL, reg_val, 10);
 		if (ret < 0)
 			goto error;
 
-		pr_info("%s: control reg[0x21]=0x%x,[0x22]=0x%x,[0x23]=0x%x,[0x24]=0x%x,[0x25]=0x%x\n",
+		pr_debug("%s: control reg[0x21]=0x%x,[0x22]=0x%x,[0x23]=0x%x,[0x24]=0x%x,[0x25]=0x%x\n",
 			__func__, reg_val[0], reg_val[1], reg_val[2], reg_val[3], reg_val[4]);
-		pr_info("%s: control reg[0x26]=0x%x,[0x27]=0x%x,[0x28]=0x%x,[0x29]=0x%x,[0x2A]=0x%x\n",
+		pr_debug("%s: control reg[0x26]=0x%x,[0x27]=0x%x,[0x28]=0x%x,[0x29]=0x%x,[0x2A]=0x%x\n",
 			__func__, reg_val[5], reg_val[6], reg_val[7], reg_val[8], reg_val[9]);
 
 		/* Set the initial register value */
@@ -901,13 +908,13 @@ static int pca9468_softreset(struct pca9468_charger *pca9468)
 	} else {
 		/* It is not B4 version */
 		/* Cannot support soft reset */
-		pr_info("%s: skip, cannot support softreset, revision=%d\n", __func__, pca9468->revision);
+		pr_debug("%s: skip, cannot support softreset, revision=%d\n", __func__, pca9468->revision);
 	}
 
 	return 0;
 
 error:
-	pr_info("%s: i2c error, ret=%d\n", __func__, ret);
+	pr_debug("%s: i2c error, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -915,7 +922,7 @@ static int pca9468_set_charging(struct pca9468_charger *pca9468, bool enable)
 {
 	int ret, val;
 
-	pr_info("%s: enable=%d\n", __func__, enable);
+	pr_debug("%s: enable=%d\n", __func__, enable);
 
 	if (enable == true) {
 		/* Improve adc */
@@ -989,7 +996,7 @@ static int pca9468_set_charging(struct pca9468_charger *pca9468, bool enable)
 	}
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -1050,7 +1057,7 @@ static int pca9468_stop_charging(struct pca9468_charger *pca9468)
 	}
 	__pm_relax(pca9468->monitor_ws);
 
-	pr_info("%s: END, ret=%d\n", __func__, ret);
+	pr_debug("%s: END, ret=%d\n", __func__, ret);
 
 	return ret;
 }
@@ -1073,13 +1080,13 @@ static int pca9468_set_ta_current_comp(struct pca9468_charger *pca9468)
 			/* TA has abnormal behavior */
 			/* Decrease TA voltage (20mV) */
 			pca9468->ta_vol = pca9468->ta_vol - PD_MSG_TA_VOL_STEP;
-			pr_info("%s: Comp. Cont4: ta_vol=%d\n", __func__, pca9468->ta_vol);
+			pr_debug("%s: Comp. Cont4: ta_vol=%d\n", __func__, pca9468->ta_vol);
 		} else {
 			/* TA current is higher than IIN_CC - 200mA */
 			/* Decrease TA current first to reduce input current */
 			/* Decrease TA current (50mA) */
 			pca9468->ta_cur = pca9468->ta_cur - PD_MSG_TA_CUR_STEP;
-			pr_info("%s: Comp. Cont5: ta_cur=%d\n", __func__, pca9468->ta_cur);
+			pr_debug("%s: Comp. Cont5: ta_cur=%d\n", __func__, pca9468->ta_cur);
 		}
 
 		/* Send PD Message */
@@ -1102,7 +1109,7 @@ static int pca9468_set_ta_current_comp(struct pca9468_charger *pca9468)
 				} else {
 					/* Increase TA voltage (20mV) */
 					pca9468->ta_vol = pca9468->ta_vol + PD_MSG_TA_VOL_STEP;
-					pr_info("%s: Comp. Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
+					pr_debug("%s: Comp. Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
 					/* Send PD Message */
 					mutex_lock(&pca9468->lock);
 					pca9468->timer_id = TIMER_PDMSG_SEND;
@@ -1128,7 +1135,7 @@ static int pca9468_set_ta_current_comp(struct pca9468_charger *pca9468)
 					} else {
 						/* Increase TA current (50mA) */
 						pca9468->ta_cur = pca9468->ta_cur + PD_MSG_TA_CUR_STEP;
-						pr_info("%s: Comp. Cont: ta_cur=%d\n", __func__, pca9468->ta_cur);
+						pr_debug("%s: Comp. Cont: ta_cur=%d\n", __func__, pca9468->ta_cur);
 						/* Send PD Message */
 						mutex_lock(&pca9468->lock);
 						pca9468->timer_id = TIMER_PDMSG_SEND;
@@ -1152,7 +1159,7 @@ static int pca9468_set_ta_current_comp(struct pca9468_charger *pca9468)
 					} else {
 						/* Increase TA voltage (20mV) */
 						pca9468->ta_vol = pca9468->ta_vol + PD_MSG_TA_VOL_STEP;
-						pr_info("%s: Comp. Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
+						pr_debug("%s: Comp. Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
 
 						/* Send PD Message */
 						mutex_lock(&pca9468->lock);
@@ -1202,13 +1209,13 @@ static int pca9468_set_ta_current_comp2(struct pca9468_charger *pca9468)
 			/* TA has abnormal behavior */
 			/* Decrease TA voltage (20mV) */
 			pca9468->ta_vol = pca9468->ta_vol - PD_MSG_TA_VOL_STEP;
-			pr_info("%s: Comp. Cont4: ta_vol=%d\n", __func__, pca9468->ta_vol);
+			pr_debug("%s: Comp. Cont4: ta_vol=%d\n", __func__, pca9468->ta_vol);
 		} else {
 			/* TA current is higher than IIN_CC - 200mA */
 			/* Decrease TA current first to reduce input current */
 			/* Decrease TA current (50mA) */
 			pca9468->ta_cur = pca9468->ta_cur - PD_MSG_TA_CUR_STEP;
-			pr_info("%s: Comp. Cont5: ta_cur=%d\n", __func__, pca9468->ta_cur);
+			pr_debug("%s: Comp. Cont5: ta_cur=%d\n", __func__, pca9468->ta_cur);
 		}
 
 		/* Send PD Message */
@@ -1241,7 +1248,7 @@ static int pca9468_set_ta_current_comp2(struct pca9468_charger *pca9468)
 					if (pca9468->ta_vol > pca9468->ta_max_vol)
 						pca9468->ta_vol = pca9468->ta_max_vol;
 
-					pr_info("%s: Comp. Cont1: ta_vol=%d\n", __func__, pca9468->ta_vol);
+					pr_debug("%s: Comp. Cont1: ta_vol=%d\n", __func__, pca9468->ta_vol);
 					/* Send PD Message */
 					mutex_lock(&pca9468->lock);
 					pca9468->timer_id = TIMER_PDMSG_SEND;
@@ -1251,7 +1258,7 @@ static int pca9468_set_ta_current_comp2(struct pca9468_charger *pca9468)
 					/* TA current is less than IIN_CC and not maximum current */
 					/* Increase TA current (50mA) */
 					pca9468->ta_cur = pca9468->ta_cur + PD_MSG_TA_CUR_STEP;
-					pr_info("%s: Comp. Cont3: ta_cur=%d\n", __func__, pca9468->ta_cur);
+					pr_debug("%s: Comp. Cont3: ta_cur=%d\n", __func__, pca9468->ta_cur);
 					/* Send PD Message */
 					mutex_lock(&pca9468->lock);
 					pca9468->timer_id = TIMER_PDMSG_SEND;
@@ -1273,7 +1280,7 @@ static int pca9468_set_ta_current_comp2(struct pca9468_charger *pca9468)
 			if (pca9468->ta_vol > pca9468->ta_max_vol)
 				pca9468->ta_vol = pca9468->ta_max_vol;
 
-			pr_info("%s: Comp. Cont2: ta_vol=%d\n", __func__, pca9468->ta_vol);
+			pr_debug("%s: Comp. Cont2: ta_vol=%d\n", __func__, pca9468->ta_vol);
 			/* Send PD Message */
 			mutex_lock(&pca9468->lock);
 			pca9468->timer_id = TIMER_PDMSG_SEND;
@@ -1317,13 +1324,13 @@ static int pca9468_set_ta_current_comp3(struct pca9468_charger *pca9468)
 			/* TA has abnormal behavior */
 			/* Decrease TA voltage (20mV) */
 			pca9468->ta_vol = pca9468->ta_vol - PD_MSG_TA_VOL_STEP;
-			pr_info("%s: Comp. Cont4: ta_vol=%d\n", __func__, pca9468->ta_vol);
+			pr_debug("%s: Comp. Cont4: ta_vol=%d\n", __func__, pca9468->ta_vol);
 		} else {
 			/* TA current is higher than IIN_CC - 200mA */
 			/* Decrease TA current first to reduce input current */
 			/* Decrease TA current (50mA) */
 			pca9468->ta_cur = pca9468->ta_cur - PD_MSG_TA_CUR_STEP;
-			pr_info("%s: Comp. Cont5: ta_cur=%d\n", __func__, pca9468->ta_cur);
+			pr_debug("%s: Comp. Cont5: ta_cur=%d\n", __func__, pca9468->ta_cur);
 		}
 
 		/* Send PD Message */
@@ -1356,7 +1363,7 @@ static int pca9468_set_ta_current_comp3(struct pca9468_charger *pca9468)
 					if (pca9468->ta_vol > pca9468->ta_max_vol)
 						pca9468->ta_vol = pca9468->ta_max_vol;
 
-					pr_info("%s: Comp. Cont1: ta_vol=%d\n", __func__, pca9468->ta_vol);
+					pr_debug("%s: Comp. Cont1: ta_vol=%d\n", __func__, pca9468->ta_vol);
 					/* Send PD Message */
 					mutex_lock(&pca9468->lock);
 					pca9468->timer_id = TIMER_PDMSG_SEND;
@@ -1366,7 +1373,7 @@ static int pca9468_set_ta_current_comp3(struct pca9468_charger *pca9468)
 					/* TA current is less than IIN_CC and not maximum current */
 					/* Increase TA current (50mA) */
 					pca9468->ta_cur = pca9468->ta_cur + PD_MSG_TA_CUR_STEP;
-					pr_info("%s: Comp. Cont3: ta_cur=%d\n", __func__, pca9468->ta_cur);
+					pr_debug("%s: Comp. Cont3: ta_cur=%d\n", __func__, pca9468->ta_cur);
 					/* Send PD Message */
 					mutex_lock(&pca9468->lock);
 					pca9468->timer_id = TIMER_PDMSG_SEND;
@@ -1388,7 +1395,7 @@ static int pca9468_set_ta_current_comp3(struct pca9468_charger *pca9468)
 			if (pca9468->ta_vol > pca9468->ta_max_vol)
 				pca9468->ta_vol = pca9468->ta_max_vol;
 
-			pr_info("%s: Comp. Cont2: ta_vol=%d\n", __func__, pca9468->ta_vol);
+			pr_debug("%s: Comp. Cont2: ta_vol=%d\n", __func__, pca9468->ta_vol);
 			/* Send PD Message */
 			mutex_lock(&pca9468->lock);
 			pca9468->timer_id = TIMER_PDMSG_SEND;
@@ -1418,7 +1425,7 @@ static int pca9468_set_ta_voltage_comp(struct pca9468_charger *pca9468)
 {
 	int iin;
 
-	pr_info("%s: ======START=======\n", __func__);
+	pr_debug("%s: ======START=======\n", __func__);
 
 	/* Read IIN ADC */
 	iin = pca9468_read_adc(pca9468, ADCCH_IIN);
@@ -1428,7 +1435,7 @@ static int pca9468_set_ta_voltage_comp(struct pca9468_charger *pca9468)
 		/* TA current is higher than the target input current */
 		/* Decrease TA voltage (20mV) */
 		pca9468->ta_vol = pca9468->ta_vol - PD_MSG_TA_VOL_STEP;
-		pr_info("%s: Decrease: ta_vol=%d\n", __func__, pca9468->ta_vol);
+		pr_debug("%s: Decrease: ta_vol=%d\n", __func__, pca9468->ta_vol);
 
 		/* Send PD Message */
 		mutex_lock(&pca9468->lock);
@@ -1459,7 +1466,7 @@ static int pca9468_set_ta_voltage_comp(struct pca9468_charger *pca9468)
 			} else {
 				/* Increase TA voltage (20mV) */
 				pca9468->ta_vol = pca9468->ta_vol + PD_MSG_TA_VOL_STEP;
-				pr_info("%s: Increase: ta_vol=%d\n", __func__, pca9468->ta_vol);
+				pr_debug("%s: Increase: ta_vol=%d\n", __func__, pca9468->ta_vol);
 
 				/* Send PD Message */
 				mutex_lock(&pca9468->lock);
@@ -1589,7 +1596,7 @@ static int pca9468_adjust_ta_current (struct pca9468_charger *pca9468)
 					pca9468->comp_type = IIN_COMP3;
 				}
 			}
-			pr_info("%s: New IIN, current compensation type=%d\n", __func__, pca9468->comp_type);
+			pr_debug("%s: New IIN, current compensation type=%d\n", __func__, pca9468->comp_type);
 
 			/* Set TA voltage to MAX[8000mV, (2*VBAT_ADC + 500 mV)] */
 			pca9468->ta_vol = max(PCA9468_TA_MIN_VOL_PRESET*pca9468->ta_mode, (2*vbat*pca9468->ta_mode + PCA9468_TA_VOL_PRE_OFFSET));
@@ -1602,7 +1609,7 @@ static int pca9468_adjust_ta_current (struct pca9468_charger *pca9468)
 			/* Recover IIN_CC to the original value(iin_cfg) */
 			pca9468->iin_cc = pca9468->pdata->iin_cfg;
 
-			pr_info("%s: New IIN, ta_max_vol=%d, ta_max_cur=%d, ta_max_pwr=%d, iin_cc=%d, ta_mode=%d\n",
+			pr_debug("%s: New IIN, ta_max_vol=%d, ta_max_cur=%d, ta_max_pwr=%d, iin_cc=%d, ta_mode=%d\n",
 				__func__, pca9468->ta_max_vol, pca9468->ta_max_cur, pca9468->ta_max_pwr, pca9468->iin_cc, pca9468->ta_mode);
 
 			/* Clear previous IIN ADC */
@@ -1637,7 +1644,7 @@ static int pca9468_adjust_ta_current (struct pca9468_charger *pca9468)
 				/* In this case, we have the same upper compensation limitation(IIN_ADC > IIN_CFG + 50mA) as Normal mode*/
 				pca9468->comp_type = IIN_COMP3;
 			}
-			pr_info("%s: New IIN, ta_max_vol=%d, current compensation type=%d\n", __func__, pca9468->ta_max_vol, pca9468->comp_type);
+			pr_debug("%s: New IIN, ta_max_vol=%d, current compensation type=%d\n", __func__, pca9468->ta_max_vol, pca9468->comp_type);
 
 			/* Recover IIN_CC to the original value(new_iin) */
 			pca9468->iin_cc = pca9468->new_iin;
@@ -1753,7 +1760,7 @@ static int pca9468_set_new_iin(struct pca9468_charger *pca9468)
 {
 	int ret = 0;
 
-	pr_info("%s: new_iin=%d\n", __func__, pca9468->new_iin);
+	pr_debug("%s: new_iin=%d\n", __func__, pca9468->new_iin);
 
 	/* Check the charging state */
 	if (pca9468->charging_state == DC_STATE_NO_CHARGING) {
@@ -1812,7 +1819,7 @@ static int pca9468_set_new_iin(struct pca9468_charger *pca9468)
 				/* Set IIN_CC to new iin */
 				pca9468->iin_cc = pca9468->new_iin;
 
-				pr_info("%s: WC CV state, New IIN=%d\n", __func__, pca9468->iin_cc);
+				pr_debug("%s: WC CV state, New IIN=%d\n", __func__, pca9468->iin_cc);
 
 				/* Go to WC CV mode */
 				pca9468->charging_state = DC_STATE_WC_CV_MODE;
@@ -1823,13 +1830,13 @@ static int pca9468_set_new_iin(struct pca9468_charger *pca9468)
 				schedule_delayed_work(&pca9468->timer_work, msecs_to_jiffies(pca9468->timer_period));
 			} else {
 				/* Wait for next valid state */
-				pr_info("%s: Not support new iin yet in charging state=%d\n", __func__, pca9468->charging_state);
+				pr_debug("%s: Not support new iin yet in charging state=%d\n", __func__, pca9468->charging_state);
 			}
 		}
 	}
 
 error:
-	pr_info("%s: ret=%d\n", __func__, ret);
+	pr_debug("%s: ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -1841,7 +1848,7 @@ static int pca9468_set_new_vfloat(struct pca9468_charger *pca9468)
 	int vbat;
 	unsigned int val;
 
-	pr_info("%s: new_vfloat=%d\n", __func__, pca9468->new_vfloat);
+	pr_debug("%s: new_vfloat=%d\n", __func__, pca9468->new_vfloat);
 
 	/* Check the charging state */
 	if (pca9468->charging_state == DC_STATE_NO_CHARGING) {
@@ -1922,7 +1929,7 @@ static int pca9468_set_new_vfloat(struct pca9468_charger *pca9468)
 							pca9468->comp_type = IIN_COMP3;
 						}
 					}
-					pr_info("%s: New VFLOAT, current compensation type=%d\n", __func__, pca9468->comp_type);
+					pr_debug("%s: New VFLOAT, current compensation type=%d\n", __func__, pca9468->comp_type);
 
 					/* Set TA voltage to MAX[8000mV*TA_mode, (2*VBAT_ADC*TA_mode + 500 mV)] */
 					pca9468->ta_vol = max(PCA9468_TA_MIN_VOL_PRESET*pca9468->ta_mode, (2*vbat*pca9468->ta_mode + PCA9468_TA_VOL_PRE_OFFSET));
@@ -1935,7 +1942,7 @@ static int pca9468_set_new_vfloat(struct pca9468_charger *pca9468)
 					/* Recover IIN_CC to the original value(iin_cfg) */
 					pca9468->iin_cc = pca9468->pdata->iin_cfg;
 
-					pr_info("%s: New VFLOAT, ta_max_vol=%d, ta_max_cur=%d, ta_max_pwr=%d, iin_cc=%d, ta_mode=%d\n",
+					pr_debug("%s: New VFLOAT, ta_max_vol=%d, ta_max_cur=%d, ta_max_pwr=%d, iin_cc=%d, ta_mode=%d\n",
 						__func__, pca9468->ta_max_vol, pca9468->ta_max_cur, pca9468->ta_max_pwr, pca9468->iin_cc, pca9468->ta_mode);
 
 					/* Clear previous IIN ADC */
@@ -1981,7 +1988,7 @@ static int pca9468_set_new_vfloat(struct pca9468_charger *pca9468)
 					pca9468->req_new_vfloat = false;
 					mutex_unlock(&pca9468->lock);
 
-					pr_info("%s: WC CV state, New VFLOAT=%d\n", __func__, pca9468->pdata->v_float);
+					pr_debug("%s: WC CV state, New VFLOAT=%d\n", __func__, pca9468->pdata->v_float);
 
 					/* Go to WC CV mode */
 					pca9468->charging_state = DC_STATE_WC_CV_MODE;
@@ -1993,12 +2000,12 @@ static int pca9468_set_new_vfloat(struct pca9468_charger *pca9468)
 				}
 			} else {
 				/* Wait for next valid state */
-				pr_info("%s: Not support new vfloat yet in charging state=%d\n", __func__, pca9468->charging_state);
+				pr_debug("%s: Not support new vfloat yet in charging state=%d\n", __func__, pca9468->charging_state);
 			}
 		}
 	}
 error:
-	pr_info("%s: ret=%d\n", __func__, ret);
+	pr_debug("%s: ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -2156,14 +2163,14 @@ static int pca9468_check_error(struct pca9468_charger *pca9468)
 					if (ret < 0)
 						goto error;
 
-					pr_info("%s:RCP check, STS_B=0x%x\n",	__func__, reg_val);
+					pr_debug("%s:RCP check, STS_B=0x%x\n",	__func__, reg_val);
 
 					/* Check Active status */
 					if (reg_val & PCA9468_BIT_ACTIVE_STATE_STS) {
 						/* RCP condition happened, but VIN is still valid */
 						/* If VIN is increased, input current will increase over IIN_LOW level */
 						/* Normal charging */
-						pr_info("%s: RCP happened before, but VIN is valid\n", __func__);
+						pr_debug("%s: RCP happened before, but VIN is valid\n", __func__);
 						ret = 0;
 					} else if (reg_val & PCA9468_BIT_STANDBY_STATE_STS) {
 						/* It is not RCP condition */
@@ -2231,7 +2238,7 @@ error:
 		pca9468->health_status = POWER_SUPPLY_EXT_HEALTH_DC_ERR;
 	}
 #endif
-	pr_info("%s: Active Status=%d\n", __func__, ret);
+	pr_debug("%s: Active Status=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -2264,7 +2271,7 @@ static int pca9468_check_ccmode_status(struct pca9468_charger *pca9468)
 	}
 
 error:
-	pr_info("%s: CCMODE Status=%d\n", __func__, ret);
+	pr_debug("%s: CCMODE Status=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -2330,7 +2337,7 @@ static int pca9468_check_cvmode_status(struct pca9468_charger *pca9468)
 	}
 
 error:
-	pr_info("%s: CVMODE Status=%d\n", __func__, ret);
+	pr_debug("%s: CVMODE Status=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -2343,7 +2350,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 	int vin_vol, val;
 	int ret = 0;
 
-	pr_info("%s: ======START=======\n", __func__);
+	pr_debug("%s: ======START=======\n", __func__);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pca9468_set_charging_state(pca9468, DC_STATE_ADJUST_CC);
@@ -2370,7 +2377,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 			/* Decrease TA current (50mA) */
 			pca9468->ta_cur = pca9468->ta_cur - PD_MSG_TA_CUR_STEP;
 		}
-		pr_info("%s: CC adjust End(LOOP): ta_cur=%d, ta_vol=%d\n", __func__, pca9468->ta_cur, pca9468->ta_vol);
+		pr_debug("%s: CC adjust End(LOOP): ta_cur=%d, ta_vol=%d\n", __func__, pca9468->ta_cur, pca9468->ta_vol);
 		/* Read VBAT ADC */
 		vbatt = pca9468_read_adc(pca9468, ADCCH_VBAT);
 		/* TA target voltage = TA voltage + (VFLOAT - VBAT_ADC)*2*TA_mode + 100mV */
@@ -2380,7 +2387,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 		if (pca9468->ta_target_vol > pca9468->ta_max_vol)
 			pca9468->ta_target_vol = pca9468->ta_max_vol;
 		/* End TA voltage and current adjustment */
-		pr_info("%s: CC adjust End(LOOP): ta_target_vol=%d\n", __func__, pca9468->ta_target_vol);
+		pr_debug("%s: CC adjust End(LOOP): ta_target_vol=%d\n", __func__, pca9468->ta_target_vol);
 		/* Clear TA increment flag */
 		pca9468->prev_inc = INC_NONE;
 		/* Send PD Message and go to Start CC mode */
@@ -2399,7 +2406,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 	case CCMODE_VFLT_LOOP:
 		/* Save TA target and voltage*/
 		pca9468->ta_target_vol = pca9468->ta_vol;
-		pr_info("%s: CC adjust End(VFLOAT): ta_target_vol=%d\n", __func__, pca9468->ta_target_vol);
+		pr_debug("%s: CC adjust End(VFLOAT): ta_target_vol=%d\n", __func__, pca9468->ta_target_vol);
 		/* Clear TA increment flag */
 		pca9468->prev_inc = INC_NONE;
 		/* Go to Pre-CV mode */
@@ -2431,7 +2438,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 			pca9468->ta_target_vol = val*PD_MSG_TA_VOL_STEP;
 			if (pca9468->ta_target_vol > pca9468->ta_max_vol)
 				pca9468->ta_target_vol = pca9468->ta_max_vol;
-			pr_info("%s: CC adjust End: IIN_ADC=%d, ta_target_vol=%d\n", __func__, iin, pca9468->ta_target_vol);
+			pr_debug("%s: CC adjust End: IIN_ADC=%d, ta_target_vol=%d\n", __func__, iin, pca9468->ta_target_vol);
 			/* Clear TA increment flag */
 			pca9468->prev_inc = INC_NONE;
 			/* Go to Start CC mode */
@@ -2443,7 +2450,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 			/* Check TA voltage */
 			if (pca9468->ta_vol == pca9468->ta_max_vol) {
 				/* TA voltage is already max value */
-				pr_info("%s: CC adjust End: MAX value, ta_vol=%d, ta_cur=%d\n",
+				pr_debug("%s: CC adjust End: MAX value, ta_vol=%d, ta_cur=%d\n",
 					__func__, pca9468->ta_vol, pca9468->ta_cur);
 				/* Clear TA increment flag */
 				pca9468->prev_inc = INC_NONE;
@@ -2463,7 +2470,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 					pca9468->ta_vol = pca9468->ta_vol + PCA9468_TA_VOL_STEP_ADJ_CC*pca9468->ta_mode;
 					if (pca9468->ta_vol > pca9468->ta_max_vol)
 						pca9468->ta_vol = pca9468->ta_max_vol;
-					pr_info("%s: CC adjust Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
+					pr_debug("%s: CC adjust Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
 					/* Set TA increment flag */
 					pca9468->prev_inc = INC_TA_VOL;
 					/* Send PD Message */
@@ -2479,7 +2486,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 						pca9468->ta_vol = pca9468->ta_vol + PCA9468_TA_VOL_STEP_ADJ_CC*pca9468->ta_mode;
 						if (pca9468->ta_vol > pca9468->ta_max_vol)
 							pca9468->ta_vol = pca9468->ta_max_vol;
-						pr_info("%s: CC adjust Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
+						pr_debug("%s: CC adjust Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
 						/* Set TA increment flag */
 						pca9468->prev_inc = INC_TA_VOL;
 						/* Send PD Message */
@@ -2495,7 +2502,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 							pca9468->ta_vol = pca9468->ta_vol + PCA9468_TA_VOL_STEP_ADJ_CC*pca9468->ta_mode;
 							if (pca9468->ta_vol > pca9468->ta_max_vol)
 								pca9468->ta_vol = pca9468->ta_max_vol;
-							pr_info("%s: CC adjust(flag) Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
+							pr_debug("%s: CC adjust(flag) Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
 							/* Set TA increment flag */
 							pca9468->prev_inc = INC_TA_VOL;
 							/* Send PD Message */
@@ -2517,7 +2524,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 								pca9468->ta_target_vol = val*PD_MSG_TA_VOL_STEP;
 								if (pca9468->ta_target_vol > pca9468->ta_max_vol)
 									pca9468->ta_target_vol = pca9468->ta_max_vol;
-								pr_info("%s: CC adjust End(MAX_CUR): IIN_ADC=%d, ta_target_vol=%d\n", __func__, iin, pca9468->ta_target_vol);
+								pr_debug("%s: CC adjust End(MAX_CUR): IIN_ADC=%d, ta_target_vol=%d\n", __func__, iin, pca9468->ta_target_vol);
 								/* Clear TA increment flag */
 								pca9468->prev_inc = INC_NONE;
 								/* Go to Start CC mode */
@@ -2531,7 +2538,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 								pca9468->ta_cur = pca9468->ta_cur + PD_MSG_TA_CUR_STEP;
 								if (pca9468->ta_cur > pca9468->ta_max_cur)
 									pca9468->ta_cur = pca9468->ta_max_cur;
-								pr_info("%s: CC adjust Cont: ta_cur=%d\n", __func__, pca9468->ta_cur);
+								pr_debug("%s: CC adjust Cont: ta_cur=%d\n", __func__, pca9468->ta_cur);
 								/* Set TA increment flag */
 								pca9468->prev_inc = INC_TA_CUR;
 								/* Send PD Message */
@@ -2553,7 +2560,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 	case CCMODE_VIN_UVLO:
 		/* VIN UVLO - just notification , it works by hardware */
 		vin_vol = pca9468_read_adc(pca9468, ADCCH_VIN);
-		pr_info("%s: CC adjust VIN_UVLO: ta_vol=%d, vin_vol=%d\n", __func__, pca9468->ta_cur, vin_vol);
+		pr_debug("%s: CC adjust VIN_UVLO: ta_vol=%d, vin_vol=%d\n", __func__, pca9468->ta_cur, vin_vol);
 		/* Check VIN after 1sec */
 		mutex_lock(&pca9468->lock);
 		pca9468->timer_id = TIMER_ADJUST_CCMODE;
@@ -2567,7 +2574,7 @@ static int pca9468_charge_adjust_ccmode(struct pca9468_charger *pca9468)
 	}
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -2577,7 +2584,7 @@ static int pca9468_charge_start_ccmode(struct pca9468_charger *pca9468)
 {
 	int ret = 0;
 
-	pr_info("%s: ======START=======\n", __func__);
+	pr_debug("%s: ======START=======\n", __func__);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pca9468_set_charging_state(pca9468, DC_STATE_START_CC);
@@ -2590,12 +2597,12 @@ static int pca9468_charge_start_ccmode(struct pca9468_charger *pca9468)
 	/* Check TA target voltage */
 	if (pca9468->ta_vol >= pca9468->ta_target_vol) {
 		pca9468->ta_vol = pca9468->ta_target_vol;
-		pr_info("%s: PreCC END: ta_vol=%d\n", __func__, pca9468->ta_vol);
+		pr_debug("%s: PreCC END: ta_vol=%d\n", __func__, pca9468->ta_vol);
 
 		/* Change to DC state to CC mode */
 		pca9468->charging_state = DC_STATE_CC_MODE;
 	} else {
-		pr_info("%s: PreCC: ta_vol=%d\n", __func__, pca9468->ta_vol);
+		pr_debug("%s: PreCC: ta_vol=%d\n", __func__, pca9468->ta_vol);
 	}
 
 	/* Send PD Message */
@@ -2615,7 +2622,7 @@ static int pca9468_charge_ccmode(struct pca9468_charger *pca9468)
 	int ccmode;
 	int vin_vol, iin;
 
-	pr_info("%s: ======START=======\n", __func__);
+	pr_debug("%s: ======START=======\n", __func__);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pca9468_set_charging_state(pca9468, DC_STATE_CC_MODE);
@@ -2669,13 +2676,13 @@ static int pca9468_charge_ccmode(struct pca9468_charger *pca9468)
 					ret = pca9468_set_ta_current_comp3(pca9468);
 				}
 			}
-			pr_info("%s: CC INACTIVE: ta_cur=%d, ta_vol=%d\n", __func__, pca9468->ta_cur, pca9468->ta_vol);
+			pr_debug("%s: CC INACTIVE: ta_cur=%d, ta_vol=%d\n", __func__, pca9468->ta_cur, pca9468->ta_vol);
 			break;
 
 		case CCMODE_VFLT_LOOP:
 			/* Read IIN_ADC */
 			iin = pca9468_read_adc(pca9468, ADCCH_IIN);
-			pr_info("%s: CC VFLOAT: iin=%d\n", __func__, iin);
+			pr_debug("%s: CC VFLOAT: iin=%d\n", __func__, iin);
 			/* go to Pre-CV mode */
 			mutex_lock(&pca9468->lock);
 			pca9468->timer_id = TIMER_ENTER_CVMODE;
@@ -2692,7 +2699,7 @@ static int pca9468_charge_ccmode(struct pca9468_charger *pca9468)
 			if (pca9468->ta_cur <= PCA9468_TA_MIN_CUR) {
 				/* Decrease TA voltage (20mV) */
 				pca9468->ta_vol = pca9468->ta_vol - PD_MSG_TA_VOL_STEP;
-				pr_info("%s: CC LOOP:iin=%d, next_ta_vol=%d\n", __func__, iin, pca9468->ta_vol);
+				pr_debug("%s: CC LOOP:iin=%d, next_ta_vol=%d\n", __func__, iin, pca9468->ta_vol);
 			} else {
 				/* Check TA current and compare it with IIN_CC */
 				if (pca9468->ta_cur <= pca9468->iin_cc - PCA9468_TA_CUR_LOW_OFFSET) {
@@ -2700,14 +2707,14 @@ static int pca9468_charge_ccmode(struct pca9468_charger *pca9468)
 					/* TA has abnormal behavior */
 					/* Decrease TA voltage (20mV) */
 					pca9468->ta_vol = pca9468->ta_vol - PD_MSG_TA_VOL_STEP;
-					pr_info("%s: CC LOOP:iin=%d, ta_cur=%d, next_ta_vol=%d\n",
+					pr_debug("%s: CC LOOP:iin=%d, ta_cur=%d, next_ta_vol=%d\n",
 							__func__, iin, pca9468->ta_cur, pca9468->ta_vol);
 				} else {
 					/* TA current is higher than IIN_CC - 200mA */
 					/* Decrease TA current first to reduce input current */
 					/* Decrease TA current (50mA) */
 					pca9468->ta_cur = pca9468->ta_cur - PD_MSG_TA_CUR_STEP;
-					pr_info("%s: CC LOOP:iin=%d, next_ta_cur=%d\n", __func__, iin, pca9468->ta_cur);
+					pr_debug("%s: CC LOOP:iin=%d, next_ta_cur=%d\n", __func__, iin, pca9468->ta_cur);
 				}
 			}
 			/* Send PD Message */
@@ -2721,7 +2728,7 @@ static int pca9468_charge_ccmode(struct pca9468_charger *pca9468)
 		case CCMODE_VIN_UVLO:
 			/* VIN UVLO - just notification , it works by hardware */
 			vin_vol = pca9468_read_adc(pca9468, ADCCH_VIN);
-			pr_info("%s: CC VIN_UVLO: ta_vol=%d, vin_vol=%d\n", __func__, pca9468->ta_cur, vin_vol);
+			pr_debug("%s: CC VIN_UVLO: ta_vol=%d, vin_vol=%d\n", __func__, pca9468->ta_cur, vin_vol);
 			/* Check VIN after 1sec */
 			mutex_lock(&pca9468->lock);
 			pca9468->timer_id = TIMER_CHECK_CCMODE;
@@ -2735,7 +2742,7 @@ static int pca9468_charge_ccmode(struct pca9468_charger *pca9468)
 		}
 	}
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -2747,7 +2754,7 @@ static int pca9468_charge_start_cvmode(struct pca9468_charger *pca9468)
 	int cvmode;
 	int vin_vol;
 
-	pr_info("%s: ======START=======\n", __func__);
+	pr_debug("%s: ======START=======\n", __func__);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pca9468_set_charging_state(pca9468, DC_STATE_START_CV);
@@ -2773,12 +2780,12 @@ static int pca9468_charge_start_cvmode(struct pca9468_charger *pca9468)
 			/* TA current is higher than 1.0A */
 			/* Decrease TA current (50mA) */
 			pca9468->ta_cur = pca9468->ta_cur - PD_MSG_TA_CUR_STEP;
-			pr_info("%s: PreCV Cont: ta_cur=%d\n", __func__, pca9468->ta_cur);
+			pr_debug("%s: PreCV Cont: ta_cur=%d\n", __func__, pca9468->ta_cur);
 		} else {
 			/* TA current is less than 1.0A */
 			/* Decrease TA voltage (20mV) */
 			pca9468->ta_vol = pca9468->ta_vol - PD_MSG_TA_VOL_STEP;
-			pr_info("%s: PreCV Cont(IIN_LOOP): ta_vol=%d\n", __func__, pca9468->ta_vol);
+			pr_debug("%s: PreCV Cont(IIN_LOOP): ta_vol=%d\n", __func__, pca9468->ta_vol);
 		}
 		/* Send PD Message */
 		mutex_lock(&pca9468->lock);
@@ -2791,7 +2798,7 @@ static int pca9468_charge_start_cvmode(struct pca9468_charger *pca9468)
 	case CVMODE_VFLT_LOOP:
 		/* Decrease TA voltage (20mV) */
 		pca9468->ta_vol = pca9468->ta_vol - PCA9468_TA_VOL_STEP_PRE_CV * pca9468->ta_mode;
-		pr_info("%s: PreCV Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
+		pr_debug("%s: PreCV Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
 		/* Send PD Message */
 		mutex_lock(&pca9468->lock);
 		pca9468->timer_id = TIMER_PDMSG_SEND;
@@ -2802,7 +2809,7 @@ static int pca9468_charge_start_cvmode(struct pca9468_charger *pca9468)
 
 	case CVMODE_LOOP_INACTIVE:
 		/* Exit Pre CV mode */
-		pr_info("%s: PreCV End: ta_vol=%d, ta_cur=%d\n", __func__, pca9468->ta_vol, pca9468->ta_cur);
+		pr_debug("%s: PreCV End: ta_vol=%d, ta_cur=%d\n", __func__, pca9468->ta_vol, pca9468->ta_cur);
 
 		/* Set TA target voltage to TA voltage */
 		pca9468->ta_target_vol = pca9468->ta_vol;
@@ -2821,7 +2828,7 @@ static int pca9468_charge_start_cvmode(struct pca9468_charger *pca9468)
 	case CVMODE_VIN_UVLO:
 		/* VIN UVLO - just notification , it works by hardware */
 		vin_vol = pca9468_read_adc(pca9468, ADCCH_VIN);
-		pr_info("%s: PreCV VIN_UVLO: ta_vol=%d, vin_vol=%d\n", __func__, pca9468->ta_cur, vin_vol);
+		pr_debug("%s: PreCV VIN_UVLO: ta_vol=%d, vin_vol=%d\n", __func__, pca9468->ta_cur, vin_vol);
 		/* Check VIN after 1sec */
 		mutex_lock(&pca9468->lock);
 		pca9468->timer_id = TIMER_ENTER_CVMODE;
@@ -2835,7 +2842,7 @@ static int pca9468_charge_start_cvmode(struct pca9468_charger *pca9468)
 	}
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -2846,7 +2853,7 @@ static int pca9468_charge_cvmode(struct pca9468_charger *pca9468)
 	int cvmode;
 	int vin_vol;
 
-	pr_info("%s: ======START=======\n", __func__);
+	pr_debug("%s: ======START=======\n", __func__);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pca9468_set_charging_state(pca9468, DC_STATE_CV_MODE);
@@ -2886,7 +2893,7 @@ static int pca9468_charge_cvmode(struct pca9468_charger *pca9468)
 			/* Need to implement notification function */
 			/* To do here */
 
-			pr_info("%s: CV Done\n", __func__);
+			pr_debug("%s: CV Done\n", __func__);
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 			pca9468_set_done(pca9468, true);
 #endif
@@ -2910,7 +2917,7 @@ static int pca9468_charge_cvmode(struct pca9468_charger *pca9468)
 				schedule_delayed_work(&pca9468->timer_work, msecs_to_jiffies(pca9468->timer_period));
 			} else {
 				/* Already called stop charging by notification function */
-				pr_info("%s: Already stop DC\n", __func__);
+				pr_debug("%s: Already stop DC\n", __func__);
 			}
 			break;
 
@@ -2926,19 +2933,19 @@ static int pca9468_charge_cvmode(struct pca9468_charger *pca9468)
 					/* TA has abnormal behavior */
 					/* Decrease TA voltage (20mV) */
 					pca9468->ta_vol = pca9468->ta_vol - PD_MSG_TA_VOL_STEP;
-					pr_info("%s: CV LOOP, Cont1: ta_vol=%d\n", __func__, pca9468->ta_vol);
+					pr_debug("%s: CV LOOP, Cont1: ta_vol=%d\n", __func__, pca9468->ta_vol);
 				} else {
 					/* TA current is higher than IIN_CC - 200mA */
 					/* Decrease TA current first to reduce input current */
 					/* Decrease TA current (50mA) */
 					pca9468->ta_cur = pca9468->ta_cur - PD_MSG_TA_CUR_STEP;
-					pr_info("%s: CV LOOP, Cont2: ta_cur=%d\n", __func__, pca9468->ta_cur);
+					pr_debug("%s: CV LOOP, Cont2: ta_cur=%d\n", __func__, pca9468->ta_cur);
 				}
 			} else {
 				/* TA current is less than (1.0A*TA_mode) */
 				/* Decrease TA Voltage (20mV) */
 				pca9468->ta_vol = pca9468->ta_vol - PD_MSG_TA_VOL_STEP;
-				pr_info("%s: CV LOOP, Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
+				pr_debug("%s: CV LOOP, Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
 			}
 			/* Send PD Message */
 			mutex_lock(&pca9468->lock);
@@ -2951,7 +2958,7 @@ static int pca9468_charge_cvmode(struct pca9468_charger *pca9468)
 		case CVMODE_VFLT_LOOP:
 			/* Decrease TA voltage */
 			pca9468->ta_vol = pca9468->ta_vol - PD_MSG_TA_VOL_STEP;
-			pr_info("%s: CV VFLOAT, Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
+			pr_debug("%s: CV VFLOAT, Cont: ta_vol=%d\n", __func__, pca9468->ta_vol);
 
 			/* Set TA target voltage to TA voltage */
 			pca9468->ta_target_vol = pca9468->ta_vol;
@@ -2983,7 +2990,7 @@ static int pca9468_charge_cvmode(struct pca9468_charger *pca9468)
 		case CVMODE_VIN_UVLO:
 			/* VIN UVLO - just notification , it works by hardware */
 			vin_vol = pca9468_read_adc(pca9468, ADCCH_VIN);
-			pr_info("%s: CC VIN_UVLO: ta_vol=%d, vin_vol=%d\n", __func__, pca9468->ta_cur, vin_vol);
+			pr_debug("%s: CC VIN_UVLO: ta_vol=%d, vin_vol=%d\n", __func__, pca9468->ta_cur, vin_vol);
 			/* Check VIN after 1sec */
 			mutex_lock(&pca9468->lock);
 			pca9468->timer_id = TIMER_CHECK_CVMODE;
@@ -2998,7 +3005,7 @@ static int pca9468_charge_cvmode(struct pca9468_charger *pca9468)
 	}
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -3009,7 +3016,7 @@ static int pca9468_charge_wc_cvmode(struct pca9468_charger *pca9468)
 	int cvmode;
 	int vin_vol;
 
-	pr_info("%s: ======START=======\n", __func__);
+	pr_debug("%s: ======START=======\n", __func__);
 
 	pca9468->charging_state = DC_STATE_WC_CV_MODE;
 
@@ -3045,7 +3052,7 @@ static int pca9468_charge_wc_cvmode(struct pca9468_charger *pca9468)
 			/* Need to implement notification function */
 			/* To do here */
 
-			pr_info("%s: WC CV Done\n", __func__);
+			pr_debug("%s: WC CV Done\n", __func__);
 
 			/* Check the charging status after notification function */
 			if (pca9468->charging_state != DC_STATE_NO_CHARGING) {
@@ -3059,14 +3066,14 @@ static int pca9468_charge_wc_cvmode(struct pca9468_charger *pca9468)
 				schedule_delayed_work(&pca9468->timer_work, msecs_to_jiffies(pca9468->timer_period));
 			} else {
 				/* Already called stop charging by notification function */
-				pr_info("%s: Already stop DC\n", __func__);
+				pr_debug("%s: Already stop DC\n", __func__);
 			}
 			break;
 
 		case CVMODE_CHG_LOOP:
 		case CVMODE_IIN_LOOP:
 			/* IIN_LOOP happens */
-			pr_info("%s: WC CV IIN_LOOP\n", __func__);
+			pr_debug("%s: WC CV IIN_LOOP\n", __func__);
 
 			/* Need to control WC RX voltage or current */
 
@@ -3084,7 +3091,7 @@ static int pca9468_charge_wc_cvmode(struct pca9468_charger *pca9468)
 
 		case CVMODE_VFLT_LOOP:
 			/* VFLOAT_LOOP happens */
-			pr_info("%s: WC CV VFLOAT_LOOP\n", __func__);
+			pr_debug("%s: WC CV VFLOAT_LOOP\n", __func__);
 
 			/* Need to control WC RX voltage */
 
@@ -3101,7 +3108,7 @@ static int pca9468_charge_wc_cvmode(struct pca9468_charger *pca9468)
 			break;
 
 		case CVMODE_LOOP_INACTIVE:
-			pr_info("%s: WC CV INACTIVE\n", __func__);
+			pr_debug("%s: WC CV INACTIVE\n", __func__);
 			/* Set timer - 10s */
 			mutex_lock(&pca9468->lock);
 			pca9468->timer_id = TIMER_CHECK_WCCVMODE;
@@ -3113,7 +3120,7 @@ static int pca9468_charge_wc_cvmode(struct pca9468_charger *pca9468)
 		case CVMODE_VIN_UVLO:
 			/* VIN UVLO - just notification , it works by hardware */
 			vin_vol = pca9468_read_adc(pca9468, ADCCH_VIN);
-			pr_info("%s: CV VIN_UVLO: vin_vol=%d\n", __func__, vin_vol);
+			pr_debug("%s: CV VIN_UVLO: vin_vol=%d\n", __func__, vin_vol);
 			/* Check VIN after 1sec */
 			mutex_lock(&pca9468->lock);
 			pca9468->timer_id = TIMER_CHECK_WCCVMODE;
@@ -3128,7 +3135,7 @@ static int pca9468_charge_wc_cvmode(struct pca9468_charger *pca9468)
 	}
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -3140,7 +3147,7 @@ static int pca9468_preset_dcmode(struct pca9468_charger *pca9468)
 	int ret = 0;
 	int ta_mode;
 
-	pr_info("%s: ======START=======\n", __func__);
+	pr_debug("%s: ======START=======\n", __func__);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pca9468_set_charging_state(pca9468, DC_STATE_PRESET_DC);
@@ -3260,7 +3267,7 @@ static int pca9468_preset_dcmode(struct pca9468_charger *pca9468)
 			pca9468->comp_type = IIN_COMP3;
 		}
 	}
-	pr_info("%s: Preset DC, current compensation type=%d\n", __func__, pca9468->comp_type);
+	pr_debug("%s: Preset DC, current compensation type=%d\n", __func__, pca9468->comp_type);
 
 
 	/* Set TA voltage to MAX[8000mV*TA_mode, (2*VBAT_ADC*TA_mode + 500 mV)] */
@@ -3274,10 +3281,10 @@ static int pca9468_preset_dcmode(struct pca9468_charger *pca9468)
 	/* Recover IIN_CC to the original value(iin_cfg) */
 	pca9468->iin_cc = pca9468->pdata->iin_cfg;
 
-	pr_info("%s: Preset DC, ta_max_vol=%d, ta_max_cur=%d, ta_max_pwr=%d, iin_cc=%d, ta_mode=%d\n",
+	pr_debug("%s: Preset DC, ta_max_vol=%d, ta_max_cur=%d, ta_max_pwr=%d, iin_cc=%d, ta_mode=%d\n",
 		__func__, pca9468->ta_max_vol, pca9468->ta_max_cur, pca9468->ta_max_pwr, pca9468->iin_cc, pca9468->ta_mode);
 
-	pr_info("%s: Preset DC, ta_vol=%d, ta_cur=%d\n",
+	pr_debug("%s: Preset DC, ta_vol=%d, ta_cur=%d\n",
 		__func__, pca9468->ta_vol, pca9468->ta_cur);
 
 	/* Send PD Message */
@@ -3288,7 +3295,7 @@ static int pca9468_preset_dcmode(struct pca9468_charger *pca9468)
 	schedule_delayed_work(&pca9468->timer_work, msecs_to_jiffies(pca9468->timer_period));
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -3298,7 +3305,7 @@ static int pca9468_preset_config(struct pca9468_charger *pca9468)
 {
 	int ret = 0;
 
-	pr_info("%s: ======START=======\n", __func__);
+	pr_debug("%s: ======START=======\n", __func__);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pca9468_set_charging_state(pca9468, DC_STATE_PRESET_DC);
@@ -3341,7 +3348,7 @@ static int pca9468_preset_config(struct pca9468_charger *pca9468)
 	ret = 0;
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -3350,7 +3357,7 @@ static int pca9468_check_active_state(struct pca9468_charger *pca9468)
 {
 	int ret = 0;
 
-	pr_info("%s: ======START=======\n", __func__);
+	pr_debug("%s: ======START=======\n", __func__);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pca9468_set_charging_state(pca9468, DC_STATE_CHECK_ACTIVE);
@@ -3420,7 +3427,7 @@ static int pca9468_start_direct_charging(struct pca9468_charger *pca9468)
 	union power_supply_propval pro_val;
 #endif
 
-	pr_info("%s: =========START=========\n", __func__);
+	pr_debug("%s: =========START=========\n", __func__);
 
 	/* Set OV_DELTA to 30% */
 #if defined(CONFIG_SEC_FACTORY)
@@ -3505,7 +3512,7 @@ static int pca9468_start_direct_charging(struct pca9468_charger *pca9468)
 	if (pro_val.intval == POWER_SUPPLY_TYPE_WIRELESS) {
 		/* The current power supply type is wireless charger */
 		pca9468->ta_mode = WC_DC_MODE;
-		pr_info("%s: The current power supply type is WC, ta_mode=%d\n", __func__, pca9468->ta_mode);
+		pr_debug("%s: The current power supply type is WC, ta_mode=%d\n", __func__, pca9468->ta_mode);
 	}
 #endif
 	/* wake lock */
@@ -3514,7 +3521,7 @@ static int pca9468_start_direct_charging(struct pca9468_charger *pca9468)
 	/* Preset charging configuration and TA condition */
 	ret = pca9468_preset_dcmode(pca9468);
 
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -3526,7 +3533,7 @@ static int pca9468_check_vbatmin(struct pca9468_charger *pca9468)
 	int ret;
 	union power_supply_propval val;
 
-	pr_info("%s: =========START=========\n", __func__);
+	pr_debug("%s: =========START=========\n", __func__);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pca9468_set_charging_state(pca9468, DC_STATE_CHECK_VBAT);
@@ -3589,7 +3596,7 @@ static int pca9468_check_vbatmin(struct pca9468_charger *pca9468)
 	}
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -3648,10 +3655,10 @@ static void pca9468_timer_work(struct work_struct *work)
 #ifdef CONFIG_RTC_HCTOSYS
 	get_current_time(&pca9468->last_update_time);
 
-	pr_info("%s: timer id=%d, charging_state=%d, last_update_time=%lu\n",
+	pr_debug("%s: timer id=%d, charging_state=%d, last_update_time=%lu\n",
 		__func__, pca9468->timer_id, pca9468->charging_state, pca9468->last_update_time);
 #else
-	pr_info("%s: timer id=%d, charging_state=%d\n",
+	pr_debug("%s: timer id=%d, charging_state=%d\n",
 		__func__, pca9468->timer_id, pca9468->charging_state);
 #endif
 
@@ -3813,17 +3820,17 @@ static void pca9468_pps_request_work(struct work_struct *work)
 	/* this is for wdt */
 	vin = pca9468_read_adc(pca9468, ADCCH_VIN);
 	iin = pca9468_read_adc(pca9468, ADCCH_IIN);
-	pr_info("%s: pps_work_start (vin:%dmV, iin:%dmA)\n",
+	pr_debug("%s: pps_work_start (vin:%dmV, iin:%dmA)\n",
 			__func__, vin/PCA9468_SEC_DENOM_U_M, iin/PCA9468_SEC_DENOM_U_M);
 #else
-	pr_info("%s: pps_work_start\n", __func__);
+	pr_debug("%s: pps_work_start\n", __func__);
 #endif
 
 #if defined(CONFIG_SEND_PDMSG_IN_PPS_REQUEST_WORK)
 	/* Send PD message */
 	ret = pca9468_send_pd_message(pca9468, PD_MSG_REQUEST_APDO);
 #endif
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 }
 
 static int pca9468_hw_init(struct pca9468_charger *pca9468)
@@ -3831,7 +3838,7 @@ static int pca9468_hw_init(struct pca9468_charger *pca9468)
 	unsigned int val;
 	int ret;
 
-	pr_info("%s: =========START=========\n", __func__);
+	pr_debug("%s: =========START=========\n", __func__);
 
 	/* Read Device info register to check the incomplete I2C operation */
 	ret = pca9468_read_reg(pca9468, PCA9468_REG_DEVICE_INFO, &val);
@@ -3939,7 +3946,7 @@ static int pca9468_hw_init(struct pca9468_charger *pca9468)
 		pca9468->revision = REV_B4;
 	}
 
-	pr_info("%s: pca9468_revision=%d\n", __func__, pca9468->revision);
+	pr_debug("%s: pca9468_revision=%d\n", __func__, pca9468->revision);
 
 	/* input current - uA*/
 	ret = pca9468_set_input_current(pca9468, pca9468->pdata->iin_cfg);
@@ -3956,7 +3963,7 @@ static int pca9468_hw_init(struct pca9468_charger *pca9468)
 	if (ret < 0)
 		return ret;
 	pca9468->pdata->v_float_max = pca9468->pdata->v_float;
-	pr_info("%s: v_float_max(%duV)\n", __func__, pca9468->pdata->v_float_max);
+	pr_debug("%s: v_float_max(%duV)\n", __func__, pca9468->pdata->v_float_max);
 
 	return ret;
 }
@@ -3983,7 +3990,7 @@ static irqreturn_t pca9468_interrupt_handler(int irq, void *data)
 		return IRQ_NONE;
 	}
 
-	pr_info("%s: int1=0x%2x, int1_sts=0x%2x, sts_a=0x%2x\n", __func__,
+	pr_debug("%s: int1=0x%2x, int1_sts=0x%2x, sts_a=0x%2x\n", __func__,
 			int1[REG_INT1], int1[REG_INT1_STS], sts[REG_STS_A]);
 
 	/* Check Interrupt */
@@ -4012,7 +4019,7 @@ static irqreturn_t pca9468_interrupt_handler(int irq, void *data)
 			/* Any of loops is active*/
 			if (sts[REG_STS_A] & PCA9468_BIT_VFLT_LOOP_STS)	{
 				/* V_FLOAT loop is in regulation */
-				pr_info("%s: V_FLOAT loop interrupt\n", __func__);
+				pr_debug("%s: V_FLOAT loop interrupt\n", __func__);
 				/* Disable CHG_PHASE_M */
 				ret = pca9468_update_reg(pca9468, PCA9468_REG_INT1_MSK,
 										PCA9468_BIT_CHG_PHASE_M, PCA9468_BIT_CHG_PHASE_M);
@@ -4026,10 +4033,10 @@ static irqreturn_t pca9468_interrupt_handler(int irq, void *data)
 				schedule_delayed_work(&pca9468->timer_work, msecs_to_jiffies(pca9468->timer_period));
 			} else if (sts[REG_STS_A] & PCA9468_BIT_IIN_LOOP_STS) {
 				/* IIN loop or ICHG loop is in regulation */
-				pr_info("%s: IIN loop interrupt\n", __func__);
+				pr_debug("%s: IIN loop interrupt\n", __func__);
 			} else if (sts[REG_STS_A] & PCA9468_BIT_CHG_LOOP_STS) {
 				/* ICHG loop is in regulation */
-				pr_info("%s: ICHG loop interrupt\n", __func__);
+				pr_debug("%s: ICHG loop interrupt\n", __func__);
 			}
 		}
 		handled = true;
@@ -4090,7 +4097,7 @@ static int pca9468_irq_init(struct pca9468_charger *pca9468,
 	const struct pca9468_platform_data *pdata = pca9468->pdata;
 	int ret, msk, irq = 0;
 
-	pr_info("%s: =========START=========\n", __func__);
+	pr_debug("%s: =========START=========\n", __func__);
 
 	if (pdata->irq_gpio >= 0) {
 		irq = gpio_to_irq(pdata->irq_gpio);
@@ -4259,7 +4266,7 @@ static int get_system_current(struct pca9468_charger *pca9468)
 	iin = (iin - iin_fsw_cfg[pca9468->pdata->fsw_cfg])*2;
 	iin /= PCA9468_SEC_DENOM_U_M;
 	isys = iin - ibat;
-	pr_info("%s: isys=%dmA\n", __func__, isys);
+	pr_debug("%s: isys=%dmA\n", __func__, isys);
 
 	return isys;
 
@@ -4286,7 +4293,7 @@ static int pca9468_chg_set_adc_force_mode(struct pca9468_charger *pca9468, u8 en
 	}
 
 	ret = pca9468_read_reg(pca9468, PCA9468_REG_ADC_CTRL, &temp);
-	pr_info("%s: ADC_CTRL : 0x%02x\n", __func__, temp);
+	pr_debug("%s: ADC_CTRL : 0x%02x\n", __func__, temp);
 
 	return ret;
 }
@@ -4302,8 +4309,8 @@ static int pca9468_chg_set_property(struct power_supply *psy,
 	int ret = 0;
 	unsigned int temp = 0;
 
-	pr_info("%s: =========START=========\n", __func__);
-	pr_info("%s: prop=%d, val=%d\n", __func__, prop, val->intval);
+	pr_debug("%s: =========START=========\n", __func__);
+	pr_debug("%s: prop=%d, val=%d\n", __func__, prop, val->intval);
 
 	switch ((int)prop) {
 	/* Todo - Insert code */
@@ -4377,7 +4384,7 @@ static int pca9468_chg_set_property(struct power_supply *psy,
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX:
 		pca9468->pdata->v_float_max = val->intval * PCA9468_SEC_DENOM_U_M;
-		pr_info("%s: v_float_max(%duV)\n", __func__, pca9468->pdata->v_float_max);
+		pr_debug("%s: v_float_max(%duV)\n", __func__, pca9468->pdata->v_float_max);
 		break;
 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
 		pca9468->charging_current = val->intval;
@@ -4392,7 +4399,7 @@ static int pca9468_chg_set_property(struct power_supply *psy,
 				pca9468->wdt_kick = false;
 				cancel_delayed_work(&pca9468->wdt_control_work);
 			}
-			pr_info("%s: wdt kick (%d)\n", __func__, pca9468->wdt_kick);
+			pr_debug("%s: wdt kick (%d)\n", __func__, pca9468->wdt_kick);
 			break;
 #endif
 		case POWER_SUPPLY_EXT_PROP_DIRECT_CURRENT_MAX:
@@ -4402,7 +4409,7 @@ static int pca9468_chg_set_property(struct power_supply *psy,
 				/* request new input current */
 				pca9468->new_iin = temp;
 				ret = pca9468_set_new_iin(pca9468);
-				pr_info("## %s: input current(new_iin: %duA)\n", __func__, pca9468->new_iin);
+				pr_debug("## %s: input current(new_iin: %duA)\n", __func__, pca9468->new_iin);
 			}
 			break;
 		case POWER_SUPPLY_EXT_PROP_DIRECT_ADC_CTRL:
@@ -4419,11 +4426,11 @@ static int pca9468_chg_set_property(struct power_supply *psy,
 			} else {
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 				if (pca9468->charging_state != DC_STATE_NO_CHARGING) {
-					pr_info("## %s: duplicate charging enabled(%d)\n", __func__, val->intval);
+					pr_debug("## %s: duplicate charging enabled(%d)\n", __func__, val->intval);
 					goto error;
 				}
 				if (!pca9468->mains_online) {
-					pr_info("## %s: mains_online is not attached(%d)\n", __func__, val->intval);
+					pr_debug("## %s: mains_online is not attached(%d)\n", __func__, val->intval);
 					goto error;
 				}
 #endif
@@ -4452,7 +4459,7 @@ static int pca9468_chg_set_property(struct power_supply *psy,
 	}
 
 error:
-	pr_info("%s: End, ret=%d\n", __func__, ret);
+	pr_debug("%s: End, ret=%d\n", __func__, ret);
 	return ret;
 }
 
@@ -4475,7 +4482,7 @@ static int pca9468_chg_get_property(struct power_supply *psy,
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	case POWER_SUPPLY_PROP_STATUS:
 		val->intval = pca9468->chg_status;
-		pr_info("%s: CHG STATUS : %d\n", __func__, pca9468->chg_status);
+		pr_debug("%s: CHG STATUS : %d\n", __func__, pca9468->chg_status);
 		break;
 
 	case POWER_SUPPLY_PROP_HEALTH:
@@ -4483,7 +4490,7 @@ static int pca9468_chg_get_property(struct power_supply *psy,
 			pca9468->charging_state <= DC_STATE_CV_MODE)
 			ret = pca9468_check_error(pca9468);
 		val->intval = pca9468->health_status;
-		pr_info("%s: HEALTH STATUS : %d, ret = %d\n",
+		pr_debug("%s: HEALTH STATUS : %d, ret = %d\n",
 			__func__, pca9468->health_status, ret);
 		ret = 0;
 		break;
@@ -4580,7 +4587,7 @@ static int pca9468_chg_get_property(struct power_supply *psy,
 			break;
 		case POWER_SUPPLY_EXT_PROP_DIRECT_CHARGER_CHG_STATUS:
 			val->strval = charging_state_str[pca9468->charging_state];
-			pr_info("%s: CHARGER_STATUS(%s)\n", __func__, val->strval);
+			pr_debug("%s: CHARGER_STATUS(%s)\n", __func__, val->strval);
 			break;
 		case POWER_SUPPLY_EXT_PROP_CHARGING_ENABLED:
 			ret = get_charging_enabled(pca9468);
@@ -4642,100 +4649,100 @@ static int pca9468_charger_parse_dt(struct device *dev, struct pca9468_platform_
 		pr_err("%s : cannot get irq-gpio : %d\n",
 			__func__, pdata->irq_gpio);
 	} else {
-		pr_info("%s: irq-gpio: %u \n", __func__, pdata->irq_gpio);
+		pr_debug("%s: irq-gpio: %u \n", __func__, pdata->irq_gpio);
 	}
 
 	/* input current limit */
 	ret = of_property_read_u32(np_pca9468, "pca9468,input-current-limit",
 						   &pdata->iin_cfg);
 	if (ret) {
-		pr_info("%s: pca9468,input-current-limit is Empty\n", __func__);
+		pr_debug("%s: pca9468,input-current-limit is Empty\n", __func__);
 		pdata->iin_cfg = PCA9468_IIN_CFG_DFT;
 	}
-	pr_info("%s: pca9468,iin_cfg is %d\n", __func__, pdata->iin_cfg);
+	pr_debug("%s: pca9468,iin_cfg is %d\n", __func__, pdata->iin_cfg);
 
 	/* charging current */
 	ret = of_property_read_u32(np_pca9468, "pca9468,charging-current",
 							   &pdata->ichg_cfg);
 	if (ret) {
-		pr_info("%s: pca9468,charging-current is Empty\n", __func__);
+		pr_debug("%s: pca9468,charging-current is Empty\n", __func__);
 		pdata->ichg_cfg = PCA9468_ICHG_CFG_DFT;
 	}
-	pr_info("%s: pca9468,ichg_cfg is %d\n", __func__, pdata->ichg_cfg);
+	pr_debug("%s: pca9468,ichg_cfg is %d\n", __func__, pdata->ichg_cfg);
 
 	/* Maximum TA voltage threshold */
 	ret = of_property_read_u32(np_pca9468, "pca9468,ta-max-vol",
 						   &pdata->ta_max_vol);
 	if (ret) {
-		pr_info("%s: pca9468,ta-max-vol is Empty\n", __func__);
+		pr_debug("%s: pca9468,ta-max-vol is Empty\n", __func__);
 		pdata->ta_max_vol = PCA9468_TA_MAX_VOL;
 	}
-	pr_info("%s: pca9468,ta_max_vol is %d\n", __func__, pdata->ta_max_vol);
+	pr_debug("%s: pca9468,ta_max_vol is %d\n", __func__, pdata->ta_max_vol);
 
 #if !IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	/* charging float voltage */
 	ret = of_property_read_u32(np_pca9468, "pca9468,float-voltage",
 							   &pdata->v_float);
 	if (ret) {
-		pr_info("%s: pca9468,float-voltage is Empty\n", __func__);
+		pr_debug("%s: pca9468,float-voltage is Empty\n", __func__);
 		pdata->v_float = PCA9468_VFLOAT_DFT;
 	}
-	pr_info("%s: pca9468,v_float is %d\n", __func__, pdata->v_float);
+	pr_debug("%s: pca9468,v_float is %d\n", __func__, pdata->v_float);
 #endif
 
 	/* input topoff current */
 	ret = of_property_read_u32(np_pca9468, "pca9468,input-itopoff",
 							   &pdata->iin_topoff);
 	if (ret) {
-		pr_info("%s: pca9468,input-itopoff is Empty\n", __func__);
+		pr_debug("%s: pca9468,input-itopoff is Empty\n", __func__);
 		pdata->iin_topoff = PCA9468_IIN_DONE_DFT;
 	}
-	pr_info("%s: pca9468,iin_topoff is %d\n", __func__, pdata->iin_topoff);
+	pr_debug("%s: pca9468,iin_topoff is %d\n", __func__, pdata->iin_topoff);
 
 	/* sense resistance */
 	ret = of_property_read_u32(np_pca9468, "pca9468,sense-resistance",
 							   &pdata->snsres);
 	if (ret) {
-		pr_info("%s: pca9468,sense-resistance is Empty\n", __func__);
+		pr_debug("%s: pca9468,sense-resistance is Empty\n", __func__);
 		pdata->snsres = PCA9468_SENSE_R_DFT;
 	}
-	pr_info("%s: pca9468,snsres is %d\n", __func__, pdata->snsres);
+	pr_debug("%s: pca9468,snsres is %d\n", __func__, pdata->snsres);
 
 	/* switching frequency */
 	ret = of_property_read_u32(np_pca9468, "pca9468,switching-frequency",
 							   &pdata->fsw_cfg);
 	if (ret) {
-		pr_info("%s: pca9468,switching frequency is Empty\n", __func__);
+		pr_debug("%s: pca9468,switching frequency is Empty\n", __func__);
 		pdata->fsw_cfg = PCA9468_FSW_CFG_DFT;
 	}
-	pr_info("%s: pca9468,fsw_cfg is %d\n", __func__, pdata->fsw_cfg);
+	pr_debug("%s: pca9468,fsw_cfg is %d\n", __func__, pdata->fsw_cfg);
 
 	/* NTC threshold voltage */
 	ret = of_property_read_u32(np_pca9468, "pca9468,ntc-threshold",
 							   &pdata->ntc_th);
 	if (ret) {
-		pr_info("%s: pca9468,ntc threshold voltage is Empty\n", __func__);
+		pr_debug("%s: pca9468,ntc threshold voltage is Empty\n", __func__);
 		pdata->ntc_th = PCA9468_NTC_TH_DFT;
 	}
-	pr_info("%s: pca9468,ntc_th is %d\n", __func__, pdata->ntc_th);
+	pr_debug("%s: pca9468,ntc_th is %d\n", __func__, pdata->ntc_th);
 
 	/* TA voltage mode */
 	ret = of_property_read_u32(np_pca9468, "pca9468,ta-mode",
 							   &pdata->ta_mode);
 	if (ret) {
-		pr_info("%s: pca9468,ta mode is Empty\n", __func__);
+		pr_debug("%s: pca9468,ta mode is Empty\n", __func__);
 		pdata->ta_mode = TA_2TO1_DC_MODE;
 	}
-	pr_info("%s: pca9468,ta_mode is %d\n", __func__, pdata->ta_mode);
+	pr_debug("%s: pca9468,ta_mode is %d\n", __func__, pdata->ta_mode);
 
 	/* cv mode polling time in step1 charging */
 	ret = of_property_read_u32(np_pca9468, "pca9468,cv-polling",
 							   &pdata->cv_polling);
 	if (ret) {
-		pr_info("%s: pca9468,cv-polling is Empty\n", __func__);
+		pr_debug("%s: pca9468,cv-polling is Empty\n", __func__);
 		pdata->cv_polling = PCA9468_CVMODE_CHECK_T;
 	}
-	pr_info("%s: pca9468,cv polling is %d\n", __func__, pdata->cv_polling);
+	pr_debug("%s: pca9468,cv polling is %d\n", __func__, pdata->cv_polling);
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	pdata->chgen_gpio = of_get_named_gpio(np_pca9468, "pca9468,chg_gpio_en", 0);
@@ -4743,7 +4750,7 @@ static int pca9468_charger_parse_dt(struct device *dev, struct pca9468_platform_
 		pr_err("%s : cannot get chgen gpio : %d\n",
 			__func__, pdata->chgen_gpio);
 	} else {
-		pr_info("%s: chgen gpio : %d\n", __func__, pdata->chgen_gpio);
+		pr_debug("%s: chgen gpio : %d\n", __func__, pdata->chgen_gpio);
 	}
 
 	np = of_find_node_by_name(NULL, "battery");
@@ -4753,11 +4760,11 @@ static int pca9468_charger_parse_dt(struct device *dev, struct pca9468_platform_
 		ret = of_property_read_u32(np, "battery,chg_float_voltage",
 					   &pdata->v_float);
 		if (ret) {
-			pr_info("## %s: battery,chg_float_voltage is Empty\n", __func__);
+			pr_debug("## %s: battery,chg_float_voltage is Empty\n", __func__);
 			pdata->v_float = PCA9468_VFLOAT_DFT;
 		} else {
 			pdata->v_float = pdata->v_float * PCA9468_SEC_DENOM_U_M;
-			pr_info("## %s: battery,chg_float_voltage is %d\n", __func__,
+			pr_debug("## %s: battery,chg_float_voltage is %d\n", __func__,
 				pdata->v_float);
 		}
 
@@ -4767,17 +4774,17 @@ static int pca9468_charger_parse_dt(struct device *dev, struct pca9468_platform_
 			pr_err("## %s: direct_charger is Empty\n", __func__);
 			pdata->sec_dc_name = "sec-direct-charger";
 		}
-		pr_info("%s: battery,charger_name is %s\n", __func__, pdata->sec_dc_name);
+		pr_debug("%s: battery,charger_name is %s\n", __func__, pdata->sec_dc_name);
 
 		/* charging float voltage */
 		ret = of_property_read_u32(np, "battery,chg_float_voltage",
 								   &pdata->v_float);
 		pdata->v_float *= PCA9468_SEC_DENOM_U_M;
 		if (ret) {
-			pr_info("%s: battery,dc_float_voltage is Empty\n", __func__);
+			pr_debug("%s: battery,dc_float_voltage is Empty\n", __func__);
 			pdata->v_float = PCA9468_VFLOAT_DFT;
 		}
-		pr_info("%s: battery,v_float is %d\n", __func__, pdata->v_float);
+		pr_debug("%s: battery,v_float is %d\n", __func__, pdata->v_float);
 	}
 #endif
 
@@ -4877,9 +4884,9 @@ static int pca9468_charger_probe(struct i2c_client *client)
 	int ret;
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
-	pr_info("%s: PCA9468 Charger Driver Loading\n", __func__);
+	pr_debug("%s: PCA9468 Charger Driver Loading\n", __func__);
 #endif
-	pr_info("%s: =========START=========\n", __func__);
+	pr_debug("%s: =========START=========\n", __func__);
 
 	pca9468_chg = devm_kzalloc(dev, sizeof(*pca9468_chg), GFP_KERNEL);
 	if (!pca9468_chg)
@@ -4996,7 +5003,7 @@ static int pca9468_charger_probe(struct i2c_client *client)
 	if (pdata->chgen_gpio >= 0) {
 		ret = gpio_request(pdata->chgen_gpio, "DC_CPEN");
 		if (ret) {
-			pr_info("%s : Request GPIO %d failed\n",
+			pr_debug("%s : Request GPIO %d failed\n",
 					__func__, (int)pdata->chgen_gpio);
 		}
 		gpio_direction_output(pdata->chgen_gpio, false);
@@ -5009,9 +5016,9 @@ static int pca9468_charger_probe(struct i2c_client *client)
 
 #if IS_ENABLED(CONFIG_BATTERY_SAMSUNG)
 	sec_chg_set_dev_init(SC_DEV_DIR_CHG);
-	pr_info("%s: PCA9468 Charger Driver Loaded\n", __func__);
+	pr_debug("%s: PCA9468 Charger Driver Loaded\n", __func__);
 #endif
-	pr_info("%s: =========END=========\n", __func__);
+	pr_debug("%s: =========END=========\n", __func__);
 
 	return 0;
 
@@ -5028,7 +5035,7 @@ static void pca9468_charger_remove(struct i2c_client *client)
 {
 	struct pca9468_charger *pca9468_chg = i2c_get_clientdata(client);
 
-	pr_info("%s: ++\n", __func__);
+	pr_debug("%s: ++\n", __func__);
 
 	if (client->irq) {
 		free_irq(client->irq, pca9468_chg);
@@ -5045,14 +5052,14 @@ static void pca9468_charger_remove(struct i2c_client *client)
 		power_supply_unregister(pca9468_chg->mains);
 #endif
 
-	pr_info("%s: --\n", __func__);
+	pr_debug("%s: --\n", __func__);
 }
 
 static void pca9468_charger_shutdown(struct i2c_client *client)
 {
 	struct pca9468_charger *pca9468_chg = i2c_get_clientdata(client);
 
-	pr_info("%s: ++\n", __func__);
+	pr_debug("%s: ++\n", __func__);
 
 	pca9468_set_charging(pca9468_chg, false);
 
@@ -5065,7 +5072,7 @@ static void pca9468_charger_shutdown(struct i2c_client *client)
 	cancel_delayed_work(&pca9468_chg->wdt_control_work);
 #endif
 
-	pr_info("%s: --\n", __func__);
+	pr_debug("%s: --\n", __func__);
 }
 
 static const struct i2c_device_id pca9468_charger_id_table[] = {
@@ -5093,7 +5100,7 @@ static void pca9468_check_and_update_charging_timer(struct pca9468_charger *pca9
 	if (pca9468->timer_id != TIMER_ID_NONE)	{
 		next_update_time = pca9468->last_update_time + (pca9468->timer_period / 1000);	// unit is second
 
-		pr_info("%s: current_time=%ld, next_update_time=%ld\n", __func__, current_time, next_update_time);
+		pr_debug("%s: current_time=%ld, next_update_time=%ld\n", __func__, current_time, next_update_time);
 
 		if (next_update_time > current_time)
 			time_left = next_update_time - current_time;
@@ -5104,7 +5111,7 @@ static void pca9468_check_and_update_charging_timer(struct pca9468_charger *pca9
 		pca9468->timer_period = time_left * 1000;	// ms unit
 		mutex_unlock(&pca9468->lock);
 		schedule_delayed_work(&pca9468->timer_work, msecs_to_jiffies(pca9468->timer_period));
-		pr_info("%s: timer_id=%d, time_period=%ld\n", __func__, pca9468->timer_id, pca9468->timer_period);
+		pr_debug("%s: timer_id=%d, time_period=%ld\n", __func__, pca9468->timer_id, pca9468->timer_period);
 	}
 	pca9468->last_update_time = current_time;
 }
@@ -5114,7 +5121,7 @@ static int pca9468_charger_suspend(struct device *dev)
 {
 	struct pca9468_charger *pca9468 = dev_get_drvdata(dev);
 
-	pr_info("%s: cancel delayed work\n", __func__);
+	pr_debug("%s: cancel delayed work\n", __func__);
 
 	/* cancel delayed_work */
 	cancel_delayed_work(&pca9468->timer_work);
@@ -5125,7 +5132,7 @@ static int pca9468_charger_resume(struct device *dev)
 {
 	struct pca9468_charger *pca9468 = dev_get_drvdata(dev);
 
-	pr_info("%s: update_timer\n", __func__);
+	pr_debug("%s: update_timer\n", __func__);
 
 	/* Update the current timer */
 #ifdef CONFIG_RTC_HCTOSYS
