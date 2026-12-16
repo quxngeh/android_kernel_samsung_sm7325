@@ -52,6 +52,10 @@ static int __read_mostly factory_mode;
 module_param(factory_mode, int, 0444);
 #endif
 
+static bool debug_regmap;
+module_param(debug_regmap, bool, 0644);
+MODULE_PARM_DESC(debug_regmap, "Dump SM5714 charger registers to dmesg");
+
 static void sm5714_charger_enable_aicl_irq(struct sm5714_charger_data *charger);
 
 static int sm5714_get_facmode(void) { return factory_mode; }
@@ -381,6 +385,9 @@ static void chg_print_regmap(struct sm5714_charger_data *charger)
 	u8 reg2s[PRINT_CHG_REG2_NUM] = {0x0, };
 	char temp_buf[500] = {0,};
 	int i;
+
+	if (!debug_regmap)
+		return;
 
 	// READ INTMSK
 	sm5714_bulk_read(charger->i2c, SM5714_CHG_REG_INTMSK1, PRINT_CHG_REG_NUM, regs);
