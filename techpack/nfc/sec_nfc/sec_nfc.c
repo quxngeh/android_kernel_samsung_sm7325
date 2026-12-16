@@ -190,11 +190,13 @@ static int nfc_state_print(struct sec_nfc_info *info)
 	return 0;
 }
 
+#ifdef CONFIG_SEC_NFC_LOGGER
 static void sec_nfc_print_status(void)
 {
 	if (g_nfc_info)
 		nfc_state_print(g_nfc_info);
 }
+#endif
 
 static ssize_t sec_nfc_read(struct file *file, char __user *buf,
 				size_t count, loff_t *ppos)
