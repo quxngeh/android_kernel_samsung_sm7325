@@ -35,5 +35,6 @@
 	vccq-min-microamp = <10000>;
 	qcom,vddp-ref-clk-supply = <&L9B>;
 	qcom,vddp-ref-clk-max-microamp = <100>;
+	qcom,devfreq_polling_ms = <40>;
 	status = "ok";
 };
