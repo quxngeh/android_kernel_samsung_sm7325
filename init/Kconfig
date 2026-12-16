@@ -617,7 +617,7 @@ config SCHED_HW_PRESSURE
 	  arch_update_hw_pressure() and arch_scale_thermal_pressure().
 
 config UTS_QGKI_NETMGRD_COMPAT
-	def_bool MACH_XIAOMI_TAOYAO
+	def_bool MACH_XIAOMI_TAOYAO || MACH_SAMSUNG_SM7325
 
 config BSD_PROCESS_ACCT
 	bool "BSD Process Accounting"

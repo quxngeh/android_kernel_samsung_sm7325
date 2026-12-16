@@ -56,6 +56,6 @@ config QRTR_WAKEUP_MS
 	  client process will get time to run if auto sleep is enabled. This
 
 config QRTR_NS_EXTENDED_LIMITS
-	def_bool MACH_XIAOMI_TAOYAO
+	def_bool MACH_XIAOMI_TAOYAO || MACH_SAMSUNG_SM7325
 
 endif # QRTR
