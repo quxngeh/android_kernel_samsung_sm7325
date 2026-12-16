@@ -2005,7 +2005,7 @@
 				qcom,tcs-config = <ACTIVE_TCS  2>,
 						<SLEEP_TCS   3>,
 						<WAKE_TCS    3>,
-						<CONTROL_TCS 0>,
+						<CONTROL_TCS 1>,
 						<FAST_PATH_TCS 0>;
 			};
 
