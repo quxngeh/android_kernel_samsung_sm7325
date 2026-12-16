@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+#include "taoyao-perf-compat.dtsi"
+
 &{/} {
 	smd: samsung_mobile_device {
 		compatible = "simple-bus";

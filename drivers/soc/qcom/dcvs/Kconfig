@@ -54,7 +54,7 @@ config QCOM_BWMON
 
 config TAOYAO_PERF_COMPAT
 	bool "msm-5.4 bus devfreq and WALT sysctl compatibility for taoyao"
-	depends on MACH_XIAOMI_TAOYAO && PM_DEVFREQ && PM_OPP && OF && PROC_SYSCTL
+	depends on (MACH_XIAOMI_TAOYAO || MACH_SAMSUNG_SM7325) && PM_DEVFREQ && PM_OPP && OF && PROC_SYSCTL
 	help
 	  Exposes legacy msm-5.4 LLCC/DDR devfreq bandwidth nodes backed by
 	  QCOM bus_dcvs/bwmon and no-op /proc/sys/kernel WALT sysctls expected
