@@ -1,93 +1,83 @@
-# a52sxq Follow-up Work (Deferred / Needs Hardware Docs or Runtime Measurements)
+# a52sxq Follow-up Work — Status After Stock 5.4 Source + Live ADB Answers
 
-Items in the main audit that are too large, hardware-dependent, or risky to patch blindly are tracked here for another agent or on-device session.
+The on-device/ROM-source answers in `audit/a52sxq-info-request.md` resolved every previously deferred design question. All answered items are now either implemented or explicitly confirmed as **no action needed**. Only post-flash validation remains.
 
-## Applied fixes vs. remaining work
+## Applied fixes (commits after `9a4325935`)
 
-Applied as individual commits after the audit report:
-- P0: WALT default boost; SM7325 WALT profile + `size_mismatch` init; BCL zones enabled; RPMh `CONTROL_TCS 1`; `pca9468` wake lock; `sec_nfc` wake locks (plus logger callback guard); `msm_geni_serial` `geni_wake`; thermal legacy CPU cdev names + shared sensor zones; PSCI s2idle-only + RTC-parent alarmtimer.
-- P1: 5.4 perf compat for a52sxq (`TAOYAO_PERF_COMPAT` + DT include); legacy wake/interface Kconfig parity; forced 64K anon THP removed; debug/NFC/IPC logging trimmed; charging/power hot-path printk cleanup; MUIC/PDIC periodic debug register dumps stopped; UFS devfreq polling relaxed; ZRAM multi-compression enabled.
-- Additional vendor compat applied: `QRTR_NS_EXTENDED_LIMITS`, `ION_LEGACY_SYSFS_STATS`, and `UTS_QGKI_NETMGRD_COMPAT` extended to `MACH_SAMSUNG_SM7325`.
-- `sm5714_charger` periodic health/monitor register dumps are gated behind the `debug_regmap` module parameter (default off), so the `chg_print_regmap()` I2C read overhead is no longer paid on every health/monitor call.
-- `qcom_stats` now creates `/sys/kernel/debug/rpmh_stats -> qcom_stats` for legacy stat paths.
+- P0: WALT default boost; SM7325 WALT profile + `size_mismatch` init; BCL zones enabled; RPMh `CONTROL_TCS 1`; `pca9468` wake lock; `sec_nfc` wake locks + logger callback guard; `msm_geni_serial` `geni_wake`; thermal legacy CPU cdev names + shared sensor zones; PSCI s2idle-only + RTC-parent alarmtimer.
+- P1: 5.4 perf compat for a52sxq (`TAOYAO_PERF_COMPAT` + DT include); legacy wake/interface Kconfig parity; forced 64K anon THP removed; debug/NFC/IPC logging trimmed; charging/power hot-path printk cleanup; MUIC/PDIC periodic debug register dumps stopped; UFS devfreq polling `<40 ms>`; ZRAM multi-compression enabled.
+- Additional vendor compat: `QRTR_NS_EXTENDED_LIMITS`, `ION_LEGACY_SYSFS_STATS`, `UTS_QGKI_NETMGRD_COMPAT` enabled for `MACH_SAMSUNG_SM7325`.
+- `sm5714_charger`: `chg_print_regmap()` gated behind the `debug_regmap` module parameter (default off).
+- `qcom_stats`: legacy `/sys/kernel/debug/rpmh_stats -> qcom_stats` symlink added.
+- UFS: boot auto-hibernate idle timer changed from 5 ms to stock 5.4's 10 ms; thermal no-mitigation restore also uses 10 ms.
 
-See `audit/a52sxq-info-request.md` for the exact ADB commands and ROM-source questions needed from the on-device/ROM agent to resolve the remaining deferred items.
+## Answers from stock 5.4 source / ADB and decisions
 
-KSU+SUSFS build note: `drivers/kernelsu/Kconfig` defaults `CONFIG_KSU_SUSFS_ENABLE_LOG=y` when `CONFIG_KSU_SUSFS` is enabled, and KernelSU's build script enables SUSFS after the board defconfig is loaded. The `# CONFIG_KSU_SUSFS_ENABLE_LOG is not set` line in `a52sxq_defconfig` covers the plain/non-SUSFS config. For the KSU+SUSFS flavor, also pass `-d CONFIG_KSU_SUSFS_ENABLE_LOG` to `scripts/config` (or disable logging in the KSU build fragment) before the final `olddefconfig`.
+1. **SM7325 LMH (`qcom,limits-dcvs`) — closed, no action.**
+   - Stock 5.4 DT matches the 6.12 regulator-only node: no `llm-base-addr`, `osm-base-addr`, IRQs, or CPU `qcom,lmh-dcvs` phandles.
+   - Hardware DCVSH is active in firmware: `dcvsh_freq_limit` = 1804800 (cpu0), 2400000 (cpu4), 2400000 (cpu7).
+   - Leave `qcom,limits-dcvs` regulator-only; do NOT add phandles.
 
-## 1. SM7325 LMH (`qcom,limits-dcvs`) integration
-- **Files:** `arch/arm64/boot/dts/vendor/qcom/yupik-thermal.dtsi:294-301`, `drivers/thermal/qcom/msm_lmh_dcvs.c:311-338`, CPU nodes in `yupik.dtsi`.
-- **Why deferred:** CPU nodes have no `qcom,lmh-dcvs` phandles, and the DT `limits-dcvs` node only has isens supplies/settings. `msm_lmh_dcvs.c` probe, when given a phandle match, requires `llm-base-addr`, `osm-base-addr`, and an IRQ (`of_get_address(dn, 0/1)`, `of_irq_get(..., 0)`). Adding phandles without correct SM7325 registers/interrupts makes probe fail instead of early-returning.
-- **Needed:** SM7325/yupik LMH register base addresses, interrupt number(s), sensor naming, and whether firmware already applies LMH in hardware. Add label + complete node properties + CPU phandles, then verify cooling devices and `lmh_freq_limit`.
-- **Verify:** `find /sys/devices -name 'lmh_freq_limit' -o -name 'limits_sensor*'`, `cat /sys/devices/platform/soc/*.cpufreq/hw/dcvsh_freq_limit`, `dmesg | grep -iE 'limits_dcvs|lmh|isens'`.
+2. **RPMh `FAST_PATH_TCS` — closed, keep 0.**
+   - Stock 5.4 `drv@2` uses `<ACTIVE_TCS 2>, <SLEEP_TCS 3>, <WAKE_TCS 3>, <CONTROL_TCS 0>` with `FAST_PATH_TCS 0` (same raw DT values on device).
+   - Keep `FAST_PATH_TCS 0`.
+   - **Verification needed:** stock 5.4 used `CONTROL_TCS 0`; 6.12 sets `<CONTROL_TCS 1>` so `rpmh_rsc_write_next_wakeup()` can program wakeups. Confirm clean RPMh boot/suspend behavior post-flash (no `rpmh`/`rsc`/`tcs` errors, suspend/resume stable). If 6.12 firmware unexpectedly rejects `CONTROL_TCS 1`, revisit this single cell.
 
-## 2. RPMh `FAST_PATH_TCS` enablement
-- **Files:** `arch/arm64/boot/dts/vendor/qcom/yupik.dtsi:2008-2009`, `drivers/soc/qcom/rpmh-rsc.c:1069,1133,1425,1462`.
-- **Why deferred:** `CONTROL_TCS 1` is the safe required fix and is applied. Whether SM7325 firmware allocates fast-path TCS (upstream/taoyao value, typically 2) needs firmware/TCS map confirmation. A wrong count can corrupt RPMh TCS slots or cause fast-path failures.
-- **Needed:** compare against SM7325 firmware/yupik downstream `qcom,tcs-config`, test `FAST_PATH_TCS 2` with heavy RPMh voting and suspend/resume stress, check `rpmh_rsc_init_fast_path` errors.
-- **Verify:** `dmesg | grep -iE 'rpmh|fast.?path|tcs'`; `qcom_stats` sleep counters; suspend/resume stress test.
+3. **`system_sleep/stats` / `rpmh_stats` — closed, no `system_sleep/stats` implementation.**
+   - ROM/vendor scans found zero references to `system_sleep`, `rpmh_stats`, or `qcom_stats` in `/vendor/etc`, `/vendor/bin`, `/system/etc`, `/system_ext/etc`, `/product/etc`, `/my_product/etc`, or strings of `thermal-engine`, `perf@2.2-service`, `libperfmgr`, `energy-awareness`.
+   - `debugfs` is not mounted by default on Android 17 user builds.
+   - Skip `/sys/kernel/debug/system_sleep/stats`; the harmless `rpmh_stats` symlink can remain.
 
-## 3. `qcom_stats` legacy debugfs aliases (`rpmh_stats`, `system_sleep/stats`)
-- **Files:** `drivers/soc/qcom/qcom_stats.c:187-220,230-261`.
-- **Applied:** `/sys/kernel/debug/rpmh_stats -> qcom_stats` symlink is now created/cleaned up by the driver.
-- **Still deferred:** `/sys/kernel/debug/system_sleep/stats` format/content depends on the vendor consumer. Real 6.12 output is `/sys/kernel/debug/qcom_stats/{modem,adsp,adsp_island,cdsp,apss,aosd,cxsd,ddr}`.
-- **Needed:** identify ColorOS/vendor scripts that read `system_sleep/stats` and capture expected format (see `audit/a52sxq-info-request.md` section 3), then add a debugfs file in `qcom_stats_probe()` without changing real files.
-- **Verify:** `ls -l /sys/kernel/debug/qcom_stats/ /sys/kernel/debug/rpmh_stats`, inspect `system_sleep/stats`, run vendor diagnostic script if available.
+4. **`sec_nfc` clk_req IRQ wake — closed, leave as-is.**
+   - Wakeup stats showed `nfc_clk_wake_lock`: active=0, wake=0, expire=0, total_ms=0; the 76-minute leak was entirely `nfc_wake_lock` (fixed by `550c266a2`).
+   - Leave `enable_irq_wake(clk_irq)` untouched so `CONFIG_ESE_COLDRESET`/DeepStby NFC wake continues to work.
 
-## 4. `sec_nfc` clk_req wake IRQ mode gating
-- **Files:** `techpack/nfc/sec_nfc/sec_nfc.c:544-578,1043-1057,1407-1429`, `a52sxq-nfc.dtsi:29-30`.
-- **Why deferred:** Applied fixes bound `nfc_wake_lock`/`nfc_clk_wake_lock`, release on clk enable failure, and release stale locks on suspend. Permanently armed `enable_irq_wake(pdata->clk_irq)` at probe is required for NFC CLK_REQ wake from sleep; gating it by NFC mode risks breaking NFC wake/ESE transport. In particular, with `CONFIG_ESE_COLDRESET` the `SEC_NFC_MODE_OFF` path keeps VEN powered in DeepStby (`sec_nfc_set_mode()` lines 731-748), so the chip may still assert clk_req while userspace considers NFC "off".
-- **Needed:** trace NFC HAL ioctl/mode transitions (`SEC_NFC_SLEEP`, `SEC_NFC_WAKEUP`, `SEC_NFC_SET_NPT_MODE`) and check whether clk_req wake should be disabled while NFC is in full power-off, enabled only in NFC on/NPT mode. Test NFC tag read, screen-off NFC, and ESE transactions.
-- **Verify:** `wakeup_sources`, `dmesg | grep -i nfc`, NFC/ESE functional tests.
+5. **UFS AHIT — applied.**
+   - Stock 5.4 default: `hba->ahit` timer=10, scale=3 (10 ms), `rpm-level=3`, `spm-level=3` (live 6.12 already has `rpm_lvl=3`, `spm_lvl=3`).
+   - 6.12 now matches 10 ms boot default/thermal-restore; `qcom,devfreq_polling_ms=<40>` remains applied.
+   - Post-flash: re-measure `hibern8_count` and `devfreq/trans_stat` if desired.
 
-## 5. UFS auto-hibernate timer (AHIT) tuning
-- **Files:** `drivers/ufs/host/ufs-qcom.c:2565` (`hba->ahit` default 5 ms/scale 3), `3495/3513` (`5000`/`1000` us dynamic values), `a52sxq-storage.dtsi`.
-- **Why deferred:** Applied fix only sets `qcom,devfreq_polling_ms = <40>` (driver-parsed). AHIT is hardcoded; changing it requires adding a DT parse path and verifying storage latency/power. Do not lower/raise blindly because hibern8 transitions affect both power and I/O latency.
-- **Needed:** collect `hibern8_count`, `hibern8_exit_cnt`, `devfreq/trans_stat`, storage latency and standby current before/after; if beneficial, add a DT property (e.g. `qcom,ahit-timer-us`) and parse it before `ufshcd_auto_hibern8_update`, or tune via existing sysfs/debugfs.
-- **Verify:** `/sys/class/ufs/*`, `ufshcd` debugfs, `dmesg | grep -i ufshcd`, storage benchmark.
+6. **GPU speed bin / throttling — closed, no DT change.**
+   - Stock 5.4 `qcom,gpu-pwrlevels-2` speed-bin 117 is exactly 550/450/315 MHz.
+   - Live device: `gpu_model = Adreno642Lv1`, available frequencies `550000000 450000000 315000000`, `max_gpuclk = 550000000`, `idle_timer = 58`, `bus_split = 1`; `cooling_device30` (`thermal-devfreq-0`, 0/2) present.
+   - Leave GPU pwrlevels untouched.
 
-## 6. GPU thermal/speed-bin verification and tuning
-- **Files:** `arch/arm64/boot/dts/vendor/qcom/gpu/yupik-gpu-pwrlevels.dtsi`, `gpu/yupik-gpu.dtsi`, `techpack/graphics/adreno_sysfs.c`, `adreno_a6xx.c:1311-1361`.
-- **Why deferred:** `/sys/class/kgsl/kgsl-3d0/throttling` is an A5xx/A540 LM knob and does not reflect A642L/A6xx throttling. Speed-bin 117 has max 550 MHz; actual bin comes from fuse/nvmem. DT pwrlevel changes affect thermal/performance stability and should not be made without knowing actual bin.
-- **Needed:** read `gpu_model`, `gpu_available_frequencies`, max_gpuclk, actual speed bin on target a52sxq units (LPDDR4X vs LPDDR5 may matter for DDR bus OPPs), inspect `msm_gpu` cooling device state under load; verify A6xx `bcl_enabled`/`lm_enabled` counters.
-- **Verify:** commands in main report P2-2.
+7. **`bwmon_l3` / bus_dcvs — closed, keep `bwmon_l3` disabled.**
+   - Stock 5.4 had `qcom,cpu-llcc-ddr-bw`, `qcom,cpu-cpu-llcc-bw`, `qcom,snoop-l3-bw`.
+   - ColorOS `powerhint_a52sxq_612.json` directly drives native 6.12 `bus_dcvs/{DDR,LLCC}/boost_freq` and `bwmon-ddr`/`bwmon-llcc`; it does not use `bwmon_l3`.
+   - Keep `bwmon_l3` disabled; post-flash verify `/sys/kernel/taoyao/perf_compat`.
 
-## 7. `bwmon_l3` / memlat / bandwidth topology on a52sxq
-- **Files:** `yupik-hlos.dtsi:16` (`&bwmon_l3 { status = "disabled"; }`), `yupik.dtsi:1664-1940`, `taoyao_perf_compat.c`, `drivers/soc/qcom/dcvs/bwmon.c`, `memlat.c`.
-- **Why deferred:** After enabling `TAOYAO_PERF_COMPAT` for a52sxq, verify legacy LLCC/DDR devfreq nodes are fully ready (`perf_compat=1`) and whether `bwmon_l3` should stay disabled. Enabling it could duplicate L3 votes or conflict with bus_dcvs topology.
-- **Needed:** check devfreq nodes, `bwmon` debugfs, bus_dcvs voters, and L3 floor behavior under PowerHAL `sched_boost` writes. Compare taoyao vs a52sxq.
-- **Verify:** `ls /sys/class/devfreq/`, `cat /sys/kernel/taoyao/perf_compat`, debugfs `qcom_bwmon`, `dmesg | grep -iE 'bwmon|memlat|bus_dcvs'`.
+8. **`sec_battery` sleep polling — closed, no change.**
+   - Stock 5.4 DT polling matches 6.12 exactly (`polling_time = <10 30 30 30 3600>`, `polling_type = 1`).
+   - Live wakeup stats: `sec-battery-monitor` active=1489, total_ms=90076 (90 s), max_ms=245 ms; not a drain source. The 84-minute hold was `pca9468-charger-monitor` (fixed).
+   - Leave polling logic untouched.
 
-## 8. `sec_battery` sleep polling/charging runtime validation
-- **Files:** `arch/arm64/boot/dts/vendor/qcom/a52sxq-power.dtsi:32,35`, `drivers/power/supply/samsung/sec_battery.c:3270-3299,8439-8447,8486`.
-- **Why deferred:** Static inspection indicates ALARM polling (10 s active, 30 s charging/discharging, 3600 s sleep) and `wc_enable=true`/`d2d_auth=NONE` should permit 3600 s sleep. Frequent wakeups observed may come from UART/NFC/pca/alarmtimer instead. No patch needed until runtime proof.
-- **Needed:** on battery with screen off for 30-60 min, capture `wakeup_sources` and `suspend_stats`, confirm `sec-battery-monitor` wakeup cadence; if still frequent, inspect why `polling_in_sleep`/`polling_time` forces shorter interval (e.g., `battery->status`, `wc_enable`, `d2d_auth` changes, charger events).
+9. **ZRAM / THP / MGLRU — closed, no further MM patch.**
+   - Live pre-fix stats validated the THP problem: `hugepages-64kB/enabled=[always]`, `compact_stall=40235`, `compact_fail=17066`, `compact_free_scanned=585987225`, `pswpin=28380317`, `pswpout=49747070`, `pgmajfault=29061261`.
+   - Live ZRAM: 4194300 KB, `comp_algorithm=[zstd]`, swappiness=100 (ROM init sets 130), `lru_gen=0x0003`, `min_ttl_ms=1000`; ROM `/vendor/etc/fstab.ramplus` uses `zramsize=50%`.
+   - Dropping `thp_anon=64K:always` + enabling `ZRAM_MULTI_COMP` is sufficient; no further kernel MM tuning before post-flash measurements.
 
-## 9. ZRAM/THP/MGLRU empirical memory-pressure tuning
-- **Files:** `arch/arm64/configs/a52sxq_defconfig:176-181,378-385`, `yupik-hlos.dtsi` (THP removed by applied patch).
-- **Why deferred:** Applied fixes remove forced 64K anon THP and enable `ZRAM_MULTI_COMP`. Further tuning (LZ4 vs zstd recompression policy, swappiness, MGLRU min_ttl) should be data-driven under ColorOS 17 memory pressure.
-- **Verify:** `zram0` `comp_algorithm`, `mm_stat`, `/proc/swaps`, `vmstat` pswpin/pswpout, `thp_fault_alloc/split`, app launch/jank and standby drain measurements.
+10. **ION 64K max order — closed, keep OFF.**
+    - Stock 5.4 `ion_msm_system_heap.h` uses 64-bit `orders[] = {9, 4, 0}`, not `{4, 0}`.
+    - Do NOT enable `ION_MSM_SYSTEM_HEAP_64K_MAX_ORDER`; keep `ION_LEGACY_SYSFS_STATS` only.
 
-## 10. Remaining additional 5.4 vendor compatibility options
-- **Applied:** `QRTR_NS_EXTENDED_LIMITS` (`net/qrtr/Kconfig`), `ION_LEGACY_SYSFS_STATS` (`drivers/staging/android/ion/Kconfig`), and `UTS_QGKI_NETMGRD_COMPAT` (`init/Kconfig`) now also enable for `MACH_SAMSUNG_SM7325`.
-- **Still deferred:** `ION_MSM_SYSTEM_HEAP_64K_MAX_ORDER` changes the system-heap page-pool orders from `{9,4,0}` to `{4,0}`; enable only after measuring ION allocation behavior/performance on a52sxq. Xiaomi-specific interfaces (`MI_THERMAL_*`, `MI_MEMORY_SYSFS`, `DEBUG_POWER_MI`, Xiaomi HID/techpack defaults) are deliberately not enabled for Samsung. Compare against Samsung vendor `post_boot`/userspace consumers before adding anything else gated on `MACH_XIAOMI_TAOYAO`.
+11. **`msm_geni_serial` BT UART — closed for now, verify post-flash.**
+    - BT UART is `/dev/ttyHS0` (`99c000.qcom,qup_uart`), opened by `android.hardware.bluetooth@1.0-service-qti` (fd 8).
+    - Idle: `runtime_status=suspended`, `control=auto`, `autosuspend_delay_ms=500`.
+    - Leave geni fix as-is; re-check suspend `-EBUSY` post-flash.
 
-## 11. `sm5714_charger` regmap dump on every health/monitor call (fixed)
-- **Files:** `drivers/power/supply/samsung/sm5714_charger.c`.
-- **Status:** Fixed. `chg_print_regmap()` is gated behind a `debug_regmap` module parameter (default off), so the periodic health/monitor path no longer performs 32+17 I2C register reads unless explicitly enabled for debugging.
+12. **Alarmtimer `-16` — closed for now, verify post-flash.**
+    - Live `alarmtimer.0.auto`: active=21, wake=21, expire=21, total_ms=44940, max_ms=2208; top system alarms are normal periodic alarms (`TIME_TICK`, `LINKPOWER_LOOP_ALARM`, `NETWORK_STATS_POLL`, `*job.delay*`).
+    - Re-test after flashing `ALARMTIMER_RTC_DEV_WAKEUP` + `CONTROL_TCS 1`; no further kernel change until new logs.
 
-## 12. `msm_geni_serial` `sys_suspend` `-EBUSY` policy
-- **Files:** `drivers/tty/serial/msm_geni_serial.c:7048-7062`, `1836-1868`.
-- **Why deferred:** Applied fix releases `geni_wake` on runtime-suspend error paths, eliminating kernel wake-lock leaks. The remaining `sys_suspend()` `-EBUSY` when an active runtime-PM vote exists (`ioctl_count`/`usage_count`) is a design choice shared with vendor BT HAL. If wakeups still abort suspend after fixes, identify which userspace actor holds `vote_clock_on` (`ioctl_count`, `usage_count` via sysfs) and fix HAL callers; do not silently drop active votes while UART data transfer may be in progress unless you add safe quiescing.
-- **Verify:** `dmesg | grep 'Active runtime-PM vote'`; `/sys/class/tty/ttyHS*/device/power/{runtime_status,usage_count}`.
+## Remaining open item: post-flash validation only
 
-## 13. Alarmtimer short-alarm suspend aborts (`-16`)
-- **Files:** `kernel/time/alarmtimer.c:264-333`, `kernel/time/Kconfig:12-13`.
-- **Why deferred:** Applied fix enables `ALARMTIMER_RTC_DEV_WAKEUP` for `MACH_SAMSUNG_SM7325`, aligning the wakeup source and avoiding the standalone platform-device path. If `alarmtimer ... -16` aborts still appear, find the userspace owner arming <2 s alarms (likely BT/NFC/vendor timers) via `dmesg`/timer tracing; kernel cannot avoid this short-alarm `-EBUSY` logic without changing alarm semantics.
-- **Verify:** `cat /sys/power/suspend_stats`, `dmesg | grep -iE 'alarmtimer|suspend.*-16'`.
+Flash the new build (both Non-KSU and KSU+SUSFS as applicable) and run the verification block in `audit/a52sxq-info-request.md` section 13, plus:
 
-## 14. Full build + on-device validation before fork/push
-- Build both Non-KSU and KSU+SUSFS flavors with the updated defconfig/DT/Kconfig.
-- Ensure no pre-existing KSU/SUSFS changes were accidentally staged into audit commits; review `git log --stat` and `git diff` before pushing.
-- Run all verification commands from the main report, especially FOD (`fod_pressed`), `/proc/touchpanel/*`, `sec-battery` Battery Health props, `getenforce` = Enforcing, and pstore/ramoops files.
-- Confirm `CONFIG_KSU_SUSFS_ENABLE_LOG` stays off in both flavors (may require explicit `# CONFIG_KSU_SUSFS_ENABLE_LOG is not set` in the KSU build fragment in addition to a52sxq_defconfig).
+- Confirm `CONTROL_TCS 1` boots cleanly (no RPMh/RSC/TCS errors; suspend/resume works).
+- Confirm suspend `-EBUSY`/alarmtimer `-16` aborts are gone or reduced.
+- Confirm `/sys/kernel/taoyao/perf_compat` = 1.
+- Confirm `/proc/sys/walt/sched_boost` = 0 and energy-model costs are sane.
+- Confirm BCL zones enabled, `thermal-cpufreq-N` cooling devices visible, and `msm_gpu` cooling device present.
+- Confirm FOD (`fod_pressed`)/`/proc/touchpanel/*`, `sec-battery` Battery Health properties, SELinux Enforcing, and pstore/ramoops files remain intact.
+- Confirm `qcom_stats`/`rpmh_stats` symlink works if debugfs is mounted manually (`mount -t debugfs none /sys/kernel/debug` in a root shell for diagnostics).
