@@ -555,9 +555,10 @@ static irqreturn_t sec_nfc_clk_irq_thread(int irq, void *dev_id)
 			return IRQ_HANDLED;
 
 		if (value) {
-			if (!wake_lock_active(&info->nfc_clk_wake_lock))
-				wake_lock(&info->nfc_clk_wake_lock);
+			/* Bound the clk_req hold in case the low transition is missed */
+			wake_lock_timeout(&info->nfc_clk_wake_lock, 2 * HZ);
 			if (pdata->clk && clk_prepare_enable(pdata->clk)) {
+				wake_unlock(&info->nfc_clk_wake_lock);
 				NFC_LOG_ERR("clock enable failed\n");
 				return IRQ_HANDLED;
 			}
@@ -921,8 +922,8 @@ static long sec_nfc_ioctl(struct file *file, unsigned int cmd,
 			sleep_wakeup_state[IDX_SLEEP_WAKEUP_NFC] = true;
 			mutex_unlock(&sleep_wake_mutex);
 #endif
-			if (!wake_lock_active(&info->nfc_wake_lock))
-				wake_lock(&info->nfc_wake_lock);
+			/* Bound HAL wake duration; HAL re-arms on each WAKEUP */
+			wake_lock_timeout(&info->nfc_wake_lock, 10 * HZ);
 		}
 		break;
 
@@ -1047,6 +1048,12 @@ static int sec_nfc_suspend(struct device *dev)
 
 	NFC_LOG_INFO("suspend!\n");
 	mutex_lock(&info->mutex);
+
+	/* Do not let stale userspace wake votes block system suspend */
+	if (wake_lock_active(&info->nfc_wake_lock))
+		wake_unlock(&info->nfc_wake_lock);
+	if (wake_lock_active(&info->nfc_clk_wake_lock))
+		wake_unlock(&info->nfc_clk_wake_lock);
 
 	if (info->mode == SEC_NFC_MODE_BOOTLOADER)
 		ret = -EPERM;
