@@ -202,7 +202,6 @@
 
 	pm8350c-bcl-lvl0 {
 		thermal-governor = "step_wise";
-		disable-thermal-zone;
 
 		cooling-maps {
 			vph_cpu4 {
@@ -244,7 +243,6 @@
 
 	pm8350c-bcl-lvl1 {
 		thermal-governor = "step_wise";
-		disable-thermal-zone;
 
 		cooling-maps {
 			vph_gpu {
@@ -267,7 +265,6 @@
 
 	pm8350c-bcl-lvl2 {
 		thermal-governor = "step_wise";
-		disable-thermal-zone;
 
 		cooling-maps {
 			vph_cdsp2 {
