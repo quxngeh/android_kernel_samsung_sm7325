@@ -2,6 +2,14 @@
 
 Items in the main audit that are too large, hardware-dependent, or risky to patch blindly are tracked here for another agent or on-device session.
 
+## Applied fixes vs. remaining work
+
+Applied as individual commits after the audit report:
+- P0: WALT default boost; SM7325 WALT profile + `size_mismatch` init; BCL zones enabled; RPMh `CONTROL_TCS 1`; `pca9468` wake lock; `sec_nfc` wake locks (plus logger callback guard); `msm_geni_serial` `geni_wake`; thermal legacy CPU cdev names + shared sensor zones; PSCI s2idle-only + RTC-parent alarmtimer.
+- P1: 5.4 perf compat for a52sxq (`TAOYAO_PERF_COMPAT` + DT include); legacy wake/interface Kconfig parity; forced 64K anon THP removed; debug/NFC/IPC logging trimmed; charging/power hot-path printk cleanup; MUIC/PDIC periodic debug register dumps stopped; UFS devfreq polling relaxed; ZRAM multi-compression enabled.
+
+KSU+SUSFS build note: `drivers/kernelsu/Kconfig` defaults `CONFIG_KSU_SUSFS_ENABLE_LOG=y` when `CONFIG_KSU_SUSFS` is enabled, and KernelSU's build script enables SUSFS after the board defconfig is loaded. The `# CONFIG_KSU_SUSFS_ENABLE_LOG is not set` line in `a52sxq_defconfig` covers the plain/non-SUSFS config. For the KSU+SUSFS flavor, also pass `-d CONFIG_KSU_SUSFS_ENABLE_LOG` to `scripts/config` (or disable logging in the KSU build fragment) before the final `olddefconfig`.
+
 ## 1. SM7325 LMH (`qcom,limits-dcvs`) integration
 - **Files:** `arch/arm64/boot/dts/vendor/qcom/yupik-thermal.dtsi:294-301`, `drivers/thermal/qcom/msm_lmh_dcvs.c:311-338`, CPU nodes in `yupik.dtsi`.
 - **Why deferred:** CPU nodes have no `qcom,lmh-dcvs` phandles, and the DT `limits-dcvs` node only has isens supplies/settings. `msm_lmh_dcvs.c` probe, when given a phandle match, requires `llm-base-addr`, `osm-base-addr`, and an IRQ (`of_get_address(dn, 0/1)`, `of_irq_get(..., 0)`). Adding phandles without correct SM7325 registers/interrupts makes probe fail instead of early-returning.
