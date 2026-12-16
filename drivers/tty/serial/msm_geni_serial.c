@@ -4666,7 +4666,8 @@ static irqreturn_t msm_geni_wakeup_isr(int isr, void *dev)
 		return IRQ_HANDLED;
 	}
 
-	__pm_stay_awake(port->geni_wake);
+	/* Bound the wake hold; wakeup_work still relaxes it on normal paths. */
+	__pm_wakeup_event(port->geni_wake, WAKEBYTE_TIMEOUT_MSEC + 3000);
 	atomic_set(&port->check_wakeup_byte, 1);
 	queue_delayed_work(port->wakeup_irq_wq, &port->wakeup_irq_dwork, 0);
 	spin_unlock_irqrestore(&uport->lock, flags);
@@ -6860,7 +6861,8 @@ static int msm_geni_serial_runtime_suspend(struct device *dev)
 	    !wait_for_completion_timeout(&port->xfer, msecs_to_jiffies(GSI_STOP_RX_TIMEOUT))) {
 		UART_LOG_DBG(port->ipc_log_pwr, dev,
 			     "%s: timeout for gsi cancel rx\n", __func__);
-		return -ETIMEDOUT;
+		ret = -ETIMEDOUT;
+		goto exit_runtime_suspend;
 	}
 
 	geni_status = geni_read_reg(port->uport.membase, SE_GENI_STATUS);
@@ -6934,6 +6936,8 @@ static int msm_geni_serial_runtime_suspend(struct device *dev)
 
 	UART_LOG_DBG(port->ipc_log_pwr, dev, "%s: End %d\n", __func__, ret);
 exit_runtime_suspend:
+	if (ret)
+		__pm_relax(port->geni_wake);
 	return ret;
 }
 
@@ -6949,11 +6953,12 @@ static int msm_geni_serial_runtime_resume(struct device *dev)
 	start_time = geni_capture_start_time(&port->se, port->ipc_log_kpi,
 					     __func__, port->uart_kpi);
 	/*
-	 * Do an unconditional relax followed by a stay awake in case the
-	 * wake source is activated by the wakeup isr.
+	 * Do an unconditional relax followed by a bounded wake event in case
+	 * the wake source is activated by the wakeup isr. A timeout prevents
+	 * an active-session wake lock from leaking if runtime suspend fails.
 	 */
 	__pm_relax(port->geni_wake);
-	__pm_stay_awake(port->geni_wake);
+	__pm_wakeup_event(port->geni_wake, 30000);
 	/*
 	 * check for wakeup_enabled before disabling the wakeup_irq as
 	 * this might be disabled from shutdown as well.
