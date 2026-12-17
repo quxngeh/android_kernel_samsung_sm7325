@@ -1048,7 +1048,7 @@ static int sec_nfc_suspend(struct device *dev)
 	struct sec_nfc_info *info = SEC_NFC_GET_INFO(dev);
 	int ret = 0;
 
-	NFC_LOG_INFO("suspend!\n");
+	NFC_LOG_DBG("suspend!\n");
 	mutex_lock(&info->mutex);
 
 	/* Do not let stale userspace wake votes block system suspend */
@@ -1067,7 +1067,7 @@ static int sec_nfc_suspend(struct device *dev)
 
 static int sec_nfc_resume(struct device *dev)
 {
-	NFC_LOG_INFO("resume!\n");
+	NFC_LOG_DBG("resume!\n");
 
 	return 0;
 }

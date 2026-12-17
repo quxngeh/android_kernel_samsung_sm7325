@@ -16,7 +16,7 @@
  */
 
 #if IS_ENABLED(CONFIG_TAS256X_REGMAP)
-#define DEBUG 5
+/* DEBUG disabled for quiet kernel log */
 #include <linux/module.h>
 #include <linux/moduleparam.h>
 #include <linux/err.h>

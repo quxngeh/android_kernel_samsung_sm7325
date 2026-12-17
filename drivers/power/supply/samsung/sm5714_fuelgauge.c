@@ -318,10 +318,10 @@ static bool sm5714_fg_check_reg_init_need(struct sm5714_fuelgauge_data *fuelgaug
 	ret = sm5714_read_word(fuelgauge->i2c, SM5714_FG_REG_SYSTEM_STATUS);
 
 	if ((ret & INIT_CHECK_MASK) == DISABLE_RE_INIT) {
-		pr_info("%s: SM5714_REG_FG_SYSTEM_STATUS : 0x%x , return FALSE NO init need\n", __func__, ret);
+		pr_debug("%s: SM5714_REG_FG_SYSTEM_STATUS : 0x%x , return FALSE NO init need\n", __func__, ret);
 		return 0;
 	} else {
-		pr_info("%s: SM5714_REG_FG_SYSTEM_STATUS : 0x%x , return TRUE init need!!!!\n", __func__, ret);
+		pr_debug("%s: SM5714_REG_FG_SYSTEM_STATUS : 0x%x , return TRUE init need!!!!\n", __func__, ret);
 		return 1;
 	}
 }

@@ -649,7 +649,7 @@ int get_lcd_attached(char *mode)
 {
 	static int _lcd_id = -EINVAL;
 
-	pr_err("[SDE] %s : %s", __func__, mode);
+	pr_debug("[SDE] %s : %s", __func__, mode);
 
 	if (mode == NULL) {
 		pr_err("[SDE] err: arg is NULL\n");
@@ -691,7 +691,7 @@ int get_lcd_attached_secondary(char *mode)
 {
 	static int _lcd_id = -EINVAL;
 
-	pr_err("[SDE1] %s : %s", __func__, mode);
+	pr_debug("[SDE1] %s : %s", __func__, mode);
 
 	if (mode == NULL) {
 		pr_err("[SDE1] err: arg is NULL\n");

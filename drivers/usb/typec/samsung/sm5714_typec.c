@@ -1324,12 +1324,12 @@ static int sm5714_sysfs_get_prop(struct _pdic_data_t *ppdic_data,
 	switch (prop) {
 	case PDIC_SYSFS_PROP_LPM_MODE:
 		retval = sprintf(buf, "%d\n", usbpd_data->lpm_mode);
-		pr_info("%s : PDIC_SYSFS_PROP_LPM_MODE : %s", __func__, buf);
+		pr_debug("%s : PDIC_SYSFS_PROP_LPM_MODE : %s", __func__, buf);
 		break;
 	case PDIC_SYSFS_PROP_RID:
 		retval = sprintf(buf, "%d\n", usbpd_data->rid == REG_RID_MAX ?
 				REG_RID_OPEN : usbpd_data->rid);
-		pr_info("%s : PDIC_SYSFS_PROP_RID : %s", __func__, buf);
+		pr_debug("%s : PDIC_SYSFS_PROP_RID : %s", __func__, buf);
 		break;
 	case PDIC_SYSFS_PROP_FW_WATER:
 #if defined(CONFIG_SM5714_WATER_DETECTION_ENABLE)
@@ -1337,22 +1337,22 @@ static int sm5714_sysfs_get_prop(struct _pdic_data_t *ppdic_data,
 #else
 		retval = sprintf(buf, "0\n");
 #endif
-		pr_info("%s : PDIC_SYSFS_PROP_FW_WATER : %s", __func__, buf);
+		pr_debug("%s : PDIC_SYSFS_PROP_FW_WATER : %s", __func__, buf);
 		break;
 	case PDIC_SYSFS_PROP_STATE:
 		retval = sprintf(buf, "%d\n", (int)pd_data->policy.plug_valid);
-		pr_info("%s : PDIC_SYSFS_PROP_STATE : %s", __func__, buf);
+		pr_debug("%s : PDIC_SYSFS_PROP_STATE : %s", __func__, buf);
 		break;
 	case PDIC_SYSFS_PROP_ACC_DEVICE_VERSION:
 		retval = sprintf(buf, "%04x\n", manager->Device_Version);
-		pr_info("%s : PDIC_SYSFS_PROP_ACC_DEVICE_VERSION : %s",
+		pr_debug("%s : PDIC_SYSFS_PROP_ACC_DEVICE_VERSION : %s",
 				__func__, buf);
 		break;
 	case PDIC_SYSFS_PROP_CONTROL_GPIO:
 		sm5714_corr_sbu_volt_read(usbpd_data, &adc_sbu1, &adc_sbu2,
 				SBU_SOURCING_OFF);
 
-		pr_info("%s : PDIC_SYSFS_PROP_CONTROL_GPIO SBU1 = 0x%x ,SBU2 = 0x%x",
+		pr_debug("%s : PDIC_SYSFS_PROP_CONTROL_GPIO SBU1 = 0x%x ,SBU2 = 0x%x",
 				__func__, adc_sbu1, adc_sbu2);
 		if (adc_sbu1 < 0x3c)
 			adc_sbu1 = 0;
@@ -1368,11 +1368,11 @@ static int sm5714_sysfs_get_prop(struct _pdic_data_t *ppdic_data,
 		retval = sprintf(buf, "%04x:%04x\n",
 				le16_to_cpu(manager->Vendor_ID),
 				le16_to_cpu(manager->Product_ID));
-		pr_info("%s : PDIC_SYSFS_PROP_USBPD_IDS : %s", __func__, buf);
+		pr_debug("%s : PDIC_SYSFS_PROP_USBPD_IDS : %s", __func__, buf);
 		break;
 	case PDIC_SYSFS_PROP_USBPD_TYPE:
 		retval = sprintf(buf, "%d\n", manager->acc_type);
-		pr_info("%s : PDIC_SYSFS_PROP_USBPD_TYPE : %s", __func__, buf);
+		pr_debug("%s : PDIC_SYSFS_PROP_USBPD_TYPE : %s", __func__, buf);
 		break;
 #if defined(CONFIG_SEC_FACTORY)
 	case PDIC_SYSFS_PROP_CC_PIN_STATUS:
@@ -1384,7 +1384,7 @@ static int sm5714_sysfs_get_prop(struct _pdic_data_t *ppdic_data,
 				retval = sprintf(buf, "1\n"); //CC1_ACTIVE
 		} else
 			retval = sprintf(buf, "0\n"); //NO_DETERMINATION
-		pr_info("%s : PDIC_SYSFS_PROP_CC_PIN_STATUS : %s", __func__, buf);
+		pr_debug("%s : PDIC_SYSFS_PROP_CC_PIN_STATUS : %s", __func__, buf);
 		break;
 	case PDIC_SYSFS_PROP_15MODE_WATERTEST_TYPE:
 #if defined(CONFIG_SM5714_WATER_DETECTION_ENABLE)
@@ -1392,12 +1392,12 @@ static int sm5714_sysfs_get_prop(struct _pdic_data_t *ppdic_data,
 #else
 		retval = sprintf(buf, "unsupport\n");
 #endif
-		pr_info("%s : PDIC_SYSFS_PROP_15MODE_WATERTEST_TYPE : %s", __func__, buf);
+		pr_debug("%s : PDIC_SYSFS_PROP_15MODE_WATERTEST_TYPE : %s", __func__, buf);
 		break;
         case PDIC_SYSFS_PROP_VBUS_ADC:
 		manager->vbus_adc = sm5714_vbus_adc_read(usbpd_data);
 		retval = sprintf(buf, "%d\n", manager->vbus_adc);
-		pr_info("%s : PDIC_SYSFS_PROP_VBUS_ADC : %s", __func__, buf);
+		pr_debug("%s : PDIC_SYSFS_PROP_VBUS_ADC : %s", __func__, buf);
 		break;
 #endif
 	default:
@@ -1428,7 +1428,7 @@ static ssize_t sm5714_sysfs_set_prop(struct _pdic_data_t *ppdic_data,
 	switch (prop) {
 	case PDIC_SYSFS_PROP_LPM_MODE:
 		rv = sscanf(buf, "%d", &mode);
-		pr_info("%s : PDIC_SYSFS_PROP_LPM_MODE mode=%d\n",
+		pr_debug("%s : PDIC_SYSFS_PROP_LPM_MODE mode=%d\n",
 				__func__, mode);
 		mutex_lock(&usbpd_data->lpm_mutex);
 		if (mode == 1 || mode == 2)
@@ -1439,13 +1439,13 @@ static ssize_t sm5714_sysfs_set_prop(struct _pdic_data_t *ppdic_data,
 		break;
 	case PDIC_SYSFS_PROP_CTRL_OPTION:
 		rv = sscanf(buf, "%d", &mode);
-		pr_info("%s : PDIC_SYSFS_PROP_CTRL_OPTION mode=%d\n",
+		pr_debug("%s : PDIC_SYSFS_PROP_CTRL_OPTION mode=%d\n",
 				__func__, mode);
 		sm5714_control_option_command(usbpd_data, mode);
 		break;
 	case PDIC_SYSFS_PROP_CONTROL_GPIO:
 		rv = sscanf(buf, "%d", &mode);
-		pr_info("%s : PDIC_SYSFS_PROP_CONTROL_GPIO mode=%d. do nothing for control gpio.\n",
+		pr_debug("%s : PDIC_SYSFS_PROP_CONTROL_GPIO mode=%d. do nothing for control gpio.\n",
 				__func__, mode);
 		/* original concept : mode 0 : SBU1/SBU2 set as open-drain status
 		 *                         mode 1 : SBU1/SBU2 set as default status - Pull up

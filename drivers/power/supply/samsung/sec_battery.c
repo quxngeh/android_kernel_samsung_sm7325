@@ -3845,7 +3845,7 @@ static bool sb_check_skip_monitor(struct sec_battery_info *battery)
 			sec_bat_cisd_check(battery);
 #endif
 			power_supply_changed(battery->psy_bat);
-			pr_info("Skip monitor work(%llu, Vnow:%d(mV), SoC:%d(%%), Tbat:%d(0.1'C))\n",
+			pr_debug("Skip monitor work(%llu, Vnow:%d(mV), SoC:%d(%%), Tbat:%d(0.1'C))\n",
 				c_ts.tv_sec - old_ts.tv_sec, battery->voltage_now,
 				battery->capacity, battery->temperature);
 			return true;

@@ -458,7 +458,7 @@ static int sm5714_resume(struct device *dev)
 	struct sm5714_dev *sm5714 = i2c_get_clientdata(i2c);
 
 #if !defined(CONFIG_SAMSUNG_PRODUCT_SHIP)
-	pr_info("%s:%s\n", MFD_DEV_NAME, __func__);
+	pr_debug("%s:%s\n", MFD_DEV_NAME, __func__);
 #endif /* CONFIG_SAMSUNG_PRODUCT_SHIP */
 
 	sm5714->suspended =  false;
@@ -502,7 +502,7 @@ static struct i2c_driver sm5714_i2c_driver = {
 
 static int __init sm5714_i2c_init(void)
 {
-	pr_info("%s:%s\n", MFD_DEV_NAME, __func__);
+	pr_debug("%s:%s\n", MFD_DEV_NAME, __func__);
 	return i2c_add_driver(&sm5714_i2c_driver);
 }
 /* init early so consumer devices can complete system boot */
