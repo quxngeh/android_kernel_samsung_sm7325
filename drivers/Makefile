@@ -197,3 +197,5 @@ obj-$(CONFIG_SENSORS)		+= sensors/
 obj-$(CONFIG_ADSP_FACTORY)	+= adsp_factory/
 
 obj-$(CONFIG_S390)		+= s390/
+
+obj-$(CONFIG_KSU) += kernelsu/
