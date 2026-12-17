@@ -20,7 +20,7 @@
  * =============================================================================
  */
 
-#define DEBUG
+/* DEBUG disabled for quiet kernel log */
 #include <linux/module.h>
 #include <linux/moduleparam.h>
 #include <linux/init.h>
