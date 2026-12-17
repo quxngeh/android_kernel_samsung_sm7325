@@ -12,6 +12,49 @@
 };
 
 &reserved_memory {
+
+	sec_debug_region: sec_debug_region@F0000000 {
+		compatible = "removed-dma-pool";
+		no-map;
+		reg = <0x0 0xf0000000 0x0 0x900000>;
+	};
+
+	sec_debug_rdx_bootdev: sec_debug_rdx_bootdev@0 {
+		alloc-ranges = <0x1 0x0 0x0 0xad00000>;
+		size = <0x0 0x0>;
+		non_gki_size = <0x0 0xad00000>;
+	};
+
+	ss_plog: ss_plog@f0900000 {
+		compatible = "ss_plog";
+		no-map;
+		reg = <0x0 0xf0900000 0x0 0x200000>;
+	};
+
+	kaslr_region: kaslr_region@A0001000 {
+		compatible = "removed-dma-pool";
+		no-map;
+		reg = <0x0 0xa0001000 0x0 0x1000>;
+	};
+
+	tima_region: tima_region@B0100000 {
+		compatible = "removed-dma-pool";
+		no-map;
+		reg = <0x0 0xb0100000 0x0 0x100000>;
+	};
+
+	modem_shared_mem_region: modem_shared_mem_region@d0000000 {
+		compatible = "modem-removed-dma-pool";
+		no-map;
+		reg = <0x0 0xd0000000 0x0 0x0>;
+		non_gki_size = <0x0 0x6000000>;
+	};
+
+	hdm_region: hdm_region@9FB00000 {
+		compatible = "removed-dma-pool";
+		no-map;
+		reg = <0x0 0x9fb00000 0x0 0x1000>;
+	};
 	video_mem: cvp@8b200000 {
 		no-map;
 		reg = <0x0 0x8b200000 0x0 0x500000>;

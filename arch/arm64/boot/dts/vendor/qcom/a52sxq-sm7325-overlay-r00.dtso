@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+/dts-v1/;
+/plugin/;
+
+#include "a52sxq-sm7325.dtsi"
+
+/ {
+	model = "Samsung A52SXQ PROJECT (board-id,00)";
+	compatible = "qcom,yupik-idp", "qcom,yupik", "qcom,idp";
+	qcom,msm-id = <0x1db 0x10000>, <0x203 0x10000>;
+	qcom,board-id = <0x22 0x0>;
+	dtbo-version = <0x0>;
+	dtbo-hw_rev = <0x0>;
+	dtbo-hw_rev_end = <0x20>;
+};
+
+/* Board revision 00 uses a separate GPIO-backed LDO for the touch IO rail,
+ * the older single thermistor layout, and no PA/WiFi thermistor channels.
+ */
+&tlmm {
+	ldo_gpio0: ldo_gpio0 {
+		mux {
+			pins = "gpio106";
+			function = "gpio";
+		};
+
+		config {
+			pins = "gpio106";
+			output-high;
+			bias-disable;
+		};
+	};
+};
+
+&smd {
+	fixed_regulator0: fixed_regulator@0 {
+		compatible = "regulator-fixed";
+		regulator-name = "fixed_regulator0";
+		gpio = <&tlmm 106 0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&ldo_gpio0>;
+		enable-active-high;
+	};
+};
+
+&tsp_stm {
+	tsp_io_ldo-supply = <&fixed_regulator0>;
+};
+
+&pmk8350_vadc {
+	pm7325_sdm_skin_therm {
+		status = "okay";
+	};
+
+	ap_therm {
+		status = "disabled";
+	};
+
+	pa_therm {
+		status = "disabled";
+	};
+
+	wf_therm {
+		status = "disabled";
+	};
+};
+
+&pmk8350_adc_tm {
+	pm7325_sdm_skin_therm {
+		status = "okay";
+	};
+};
+
+&thermal_zones {
+	ap-therm {
+		status = "disabled";
+	};
+
+	pa-therm {
+		status = "disabled";
+	};
+
+	wf-therm {
+		status = "disabled";
+	};
+
+	sdm-skin-therm {
+		status = "okay";
+	};
+};
+
+&ap_therm_sensor {
+	status = "disabled";
+};
+
+&pa_therm_sensor {
+	status = "disabled";
+};
+
+&wf_therm_sensor {
+	status = "disabled";
+};

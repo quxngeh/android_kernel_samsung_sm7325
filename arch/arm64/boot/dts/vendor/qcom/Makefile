@@ -12,4 +12,7 @@ DTC_FLAGS_yupik-taoyao := -@
 DTC_FLAGS_yupik-a52sxq := -@
 
 dtb-$(CONFIG_MACH_XIAOMI_TAOYAO) += yupik-taoyao.dtb taoyao-sm7325-overlay.dtbo
-dtb-$(CONFIG_MACH_SAMSUNG_A52SXQ) += yupik-a52sxq.dtb a52sxq-sm7325-overlay.dtbo
+dtb-$(CONFIG_MACH_SAMSUNG_A52SXQ) += yupik-a52sxq.dtb \
+	a52sxq-sm7325-overlay.dtbo \
+	a52sxq-sm7325-overlay-r01.dtbo \
+	a52sxq-sm7325-overlay-r00.dtbo
