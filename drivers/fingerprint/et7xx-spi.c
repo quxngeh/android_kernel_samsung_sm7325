@@ -57,14 +57,14 @@ void et7xx_pin_control(struct et7xx_data *etspi, bool pin_set)
 			retval = pinctrl_select_state(etspi->p, etspi->pins_poweron);
 			if (retval)
 				pr_err("can't set pin default state : %d\n", retval);
-			pr_info("idle\n");
+			pr_debug("idle\n");
 		}
 	} else {
 		if (!IS_ERR(etspi->pins_poweroff)) {
 			retval = pinctrl_select_state(etspi->p, etspi->pins_poweroff);
 			if (retval)
 				pr_err("can't set pin sleep state : %d\n", retval);
-			pr_info("sleep\n");
+			pr_debug("sleep\n");
 		}
 	}
 }
@@ -78,7 +78,7 @@ static void et7xx_power_control(struct et7xx_data *etspi, int status)
 		pr_err("called duplicate\n");
 		return;
 	}
-	pr_info("status = %d\n", status);
+	pr_debug("status = %d\n", status);
 	if (status == 1) {
 		if (etspi->regulator_3p3) {
 			retval = regulator_enable(etspi->regulator_3p3);
@@ -321,62 +321,62 @@ static long et7xx_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			pr_err("FP_TRANSFER_COMMAND error retval = %d\n", retval);
 		break;
 	case FP_EEPROM_READ:
-		pr_info("FP_EEPROM_READ\n");
+		pr_debug("FP_EEPROM_READ\n");
 		et7xx_eeprom_read(etspi, ioc);
 		break;
 	case FP_EEPROM_HIGH_SPEED_READ:
-		pr_info("FP_EEPROM_HIGH_SPEED_READ\n");
+		pr_debug("FP_EEPROM_HIGH_SPEED_READ\n");
 		et7xx_eeprom_high_speed_read(etspi, ioc);
 		break;
 	case FP_EEPROM_WRITE:
-		pr_info("FP_EEPROM_WRITE\n");
+		pr_debug("FP_EEPROM_WRITE\n");
 		et7xx_eeprom_write(etspi, ioc);
 		break;
 	case FP_EEPROM_CHIP_ERASE:
-		pr_info("FP_EEPROM_CHIP_ERASE\n");
+		pr_debug("FP_EEPROM_CHIP_ERASE\n");
 		et7xx_eeprom_chip_erase(etspi);
 		break;
 	case FP_EEPROM_SECTOR_ERASE:
-		pr_info("FP_EEPROM_SECTOR_ERASE\n");
+		pr_debug("FP_EEPROM_SECTOR_ERASE\n");
 		et7xx_eeprom_sector_erase(etspi, ioc);
 		break;
 	case FP_EEPROM_BLOCK_ERASE:
-		pr_info("FP_EEPROM_BLOCK_ERASE\n");
+		pr_debug("FP_EEPROM_BLOCK_ERASE\n");
 		et7xx_eeprom_block_erase(etspi, ioc);
 		break;
 	case FP_EEPROM_WREN:
-		pr_info("FP_EEPROM_WREN\n");
+		pr_debug("FP_EEPROM_WREN\n");
 		et7xx_eeprom_write_controller(etspi, 1);
 		break;
 	case FP_EEPROM_WRDI:
-		pr_info("FP_EEPROM_WRDI\n");
+		pr_debug("FP_EEPROM_WRDI\n");
 		et7xx_eeprom_write_controller(etspi, 0);
 		break;
 	case FP_EEPROM_RSDR:
-		pr_info("FP_EEPROM_RSDR\n");
+		pr_debug("FP_EEPROM_RSDR\n");
 		et7xx_eeprom_rdsr(etspi, ioc->rx_buf);
 		break;
 	case FP_EEPROM_WRITE_IN_NON_TZ:
-		pr_info("FP_EEPROM_WRITE_IN_NON_TZ\n");
+		pr_debug("FP_EEPROM_WRITE_IN_NON_TZ\n");
 		et7xx_eeprom_write_in_non_tz(etspi, ioc);
 		break;
 #endif
 	case FP_SENSOR_RESET:
-		pr_info("FP_SENSOR_RESET\n");
+		pr_debug("FP_SENSOR_RESET\n");
 		et7xx_reset(etspi);
 		break;
 
 	case FP_RESET_CONTROL:
-		pr_info("FP_RESET_CONTROL, status = %d\n", ioc->len);
+		pr_debug("FP_RESET_CONTROL, status = %d\n", ioc->len);
 		et7xx_reset_control(etspi, ioc->len);
 		break;
 
 	case FP_POWER_CONTROL:
-		pr_info("FP_POWER_CONTROL, status = %d\n", ioc->len);
+		pr_debug("FP_POWER_CONTROL, status = %d\n", ioc->len);
 		et7xx_power_control(etspi, ioc->len);
 		break;
 	case FP_SET_SPI_CLOCK:
-		pr_info("FP_SET_SPI_CLOCK, clock = %d\n", ioc->speed_hz);
+		pr_debug("FP_SET_SPI_CLOCK, clock = %d\n", ioc->speed_hz);
 		etspi->clk_setting->spi_speed = (unsigned int)ioc->speed_hz;
 #ifndef ENABLE_SENSORS_FPRINT_SECURE
 		etspi->spi->max_speed_hz = ioc->speed_hz;
@@ -386,7 +386,7 @@ static long et7xx_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 
 #ifdef ENABLE_SENSORS_FPRINT_SECURE
 	case FP_DISABLE_SPI_CLOCK:
-		pr_info("FP_DISABLE_SPI_CLOCK\n");
+		pr_debug("FP_DISABLE_SPI_CLOCK\n");
 		spi_clk_disable(etspi->clk_setting);
 		break;
 	case FP_CPU_SPEEDUP:
@@ -402,11 +402,11 @@ static long et7xx_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 #endif
 	case FP_SPI_VALUE:
 		etspi->spi_value = ioc->len;
-		pr_info("spi_value: 0x%x\n", etspi->spi_value);
+		pr_debug("spi_value: 0x%x\n", etspi->spi_value);
 		break;
 
 	case FP_MODEL_INFO:
-		pr_info("modelinfo is %s\n", etspi->model_info);
+		pr_debug("modelinfo is %s\n", etspi->model_info);
 		retval = copy_to_user((u8 __user *) (uintptr_t)ioc->rx_buf,
 												etspi->model_info, 10);
 		if (retval != 0)
@@ -455,7 +455,7 @@ static int et7xx_open(struct inode *inode, struct file *filp)
 	struct et7xx_data *etspi;
 	int	retval = -ENXIO;
 
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 	mutex_lock(&device_list_lock);
 
 	list_for_each_entry(etspi, &device_list, device_entry) {
@@ -489,7 +489,7 @@ static int et7xx_release(struct inode *inode, struct file *filp)
 {
 	struct et7xx_data *etspi;
 
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 	mutex_lock(&device_list_lock);
 	etspi = filp->private_data;
 	filp->private_data = NULL;
@@ -522,7 +522,7 @@ int et7xx_platformInit(struct et7xx_data *etspi)
 {
 	int retval = 0;
 
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 	/* gpio setting for ldo, sleep pin */
 	if (etspi != NULL) {
 		if (etspi->btp_vdd) {
@@ -533,7 +533,7 @@ int et7xx_platformInit(struct et7xx_data *etspi)
 				goto et7xx_platformInit_ldo_failed;
 			} else {
 				regulator_set_load(etspi->regulator_3p3, 100000);
-				pr_info("btp_regulator ok\n");
+				pr_debug("btp_regulator ok\n");
 				etspi->ldo_enabled = 0;
 			}
 		} else if (etspi->ldo_pin) {
@@ -559,9 +559,9 @@ int et7xx_platformInit(struct et7xx_data *etspi)
 		}
 
 		if (etspi->sleepPin)
-			pr_info("sleep value =%d\n", gpio_get_value(etspi->sleepPin));
+			pr_debug("sleep value =%d\n", gpio_get_value(etspi->sleepPin));
 		if (etspi->ldo_pin)
-			pr_info("ldo en value =%d\n", gpio_get_value(etspi->ldo_pin));
+			pr_debug("ldo en value =%d\n", gpio_get_value(etspi->ldo_pin));
 
 #ifdef ENABLE_SENSORS_FPRINT_SECURE
 #if KERNEL_VERSION(4, 19, 188) > LINUX_VERSION_CODE
@@ -582,7 +582,7 @@ int et7xx_platformInit(struct et7xx_data *etspi)
 		retval = -EFAULT;
 	}
 
-	pr_info("successful status=%d\n", retval);
+	pr_debug("successful status=%d\n", retval);
 	return retval;
 
 et7xx_platformInit_sleep_failed:
@@ -597,7 +597,7 @@ et7xx_platformInit_ldo_failed:
 
 void et7xx_platformUninit(struct et7xx_data *etspi)
 {
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 
 	if (etspi != NULL) {
 		et7xx_pin_control(etspi, false);
@@ -627,20 +627,20 @@ static int et7xx_parse_dt(struct device *dev, struct et7xx_data *etspi)
 		goto dt_exit;
 	} else {
 		etspi->sleepPin = gpio;
-		pr_info("sleepPin=%d\n", etspi->sleepPin);
+		pr_debug("sleepPin=%d\n", etspi->sleepPin);
 	}
 
 	gpio = of_get_named_gpio_flags(np, "etspi-ldoPin", 0, &flags);
 	if (gpio < 0) {
 		etspi->ldo_pin = 0;
-		pr_info("not use ldo_pin\n");
+		pr_debug("not use ldo_pin\n");
 	} else {
 		etspi->ldo_pin = gpio;
-		pr_info("ldo_pin=%d\n", etspi->ldo_pin);
+		pr_debug("ldo_pin=%d\n", etspi->ldo_pin);
 	}
 
 	if (of_property_read_string(np, "etspi-regulator", &etspi->btp_vdd) < 0) {
-		pr_info("not use btp_regulator\n");
+		pr_debug("not use btp_regulator\n");
 		etspi->btp_vdd = NULL;
 		if (gpio < 0) {
 			retval = gpio;
@@ -648,7 +648,7 @@ static int et7xx_parse_dt(struct device *dev, struct et7xx_data *etspi)
 			goto dt_exit;
 		}
 	}
-	pr_info("regulator: %s\n", etspi->btp_vdd);
+	pr_debug("regulator: %s\n", etspi->btp_vdd);
 
 	if (of_property_read_u32(np, "etspi-min_cpufreq_limit",
 		&etspi->boosting->min_cpufreq_limit))
@@ -658,25 +658,25 @@ static int et7xx_parse_dt(struct device *dev, struct et7xx_data *etspi)
 			(const char **)&etspi->chipid)) {
 		etspi->chipid = NULL;
 	}
-	pr_info("chipid: %s\n", etspi->chipid);
+	pr_debug("chipid: %s\n", etspi->chipid);
 
 	if (of_property_read_string_index(np, "etspi-modelinfo", 0,
 			(const char **)&etspi->model_info)) {
 		etspi->model_info = "NONE";
 	}
-	pr_info("modelinfo: %s\n", etspi->model_info);
+	pr_debug("modelinfo: %s\n", etspi->model_info);
 
 	if (of_property_read_string_index(np, "etspi-position", 0,
 			(const char **)&etspi->sensor_position)) {
 		etspi->sensor_position = "0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00";
 	}
-	pr_info("position: %s\n", etspi->sensor_position);
+	pr_debug("position: %s\n", etspi->sensor_position);
 
 	if (of_property_read_string_index(np, "etspi-rb", 0,
 			(const char **)&etspi->rb)) {
 		etspi->rb = "525,-1,-1";
 	}
-	pr_info("rb: %s\n", etspi->rb);
+	pr_debug("rb: %s\n", etspi->rb);
 
 	etspi->p = pinctrl_get_select_default(dev);
 #if !defined(ENABLE_SENSORS_FPRINT_SECURE) || defined(DISABLED_GPIO_PROTECTION)
@@ -697,7 +697,7 @@ static int et7xx_parse_dt(struct device *dev, struct et7xx_data *etspi)
 	}
 #endif
 	et7xx_pin_control(etspi, false);
-	pr_info("is successful\n");
+	pr_debug("is successful\n");
 	return retval;
 
 dt_exit:
@@ -731,7 +731,7 @@ static int et7xx_type_check(struct et7xx_data *etspi)
 
 	et7xx_power_control(etspi, 0);
 
-	pr_info("buf1-3: %x, %x, %x\n", buf1, buf2, buf3);
+	pr_debug("buf1-3: %x, %x, %x\n", buf1, buf2, buf3);
 
 	/*
 	 * type check return value
@@ -742,22 +742,22 @@ static int et7xx_type_check(struct et7xx_data *etspi)
 	 */
 	if ((buf1 == 0x07) && ((buf2 == 0x1D) || (buf2 == 0x0B))) {
 		etspi->sensortype = SENSOR_EGISOPTICAL;
-		pr_info("sensor type is EGIS ET711A sensor\n");
+		pr_debug("sensor type is EGIS ET711A sensor\n");
 	} else if ((buf1 == 0x07) && (buf2 == 0x0D)) {
 		etspi->sensortype = SENSOR_EGISOPTICAL;
-		pr_info("sensor type is EGIS ET713A sensor\n");
+		pr_debug("sensor type is EGIS ET713A sensor\n");
 	} else if ((buf1 == 0x07) && (buf2 == 0x0F)) {
 		etspi->sensortype = SENSOR_EGISOPTICAL;
-		pr_info("sensor type is EGIS ET715 sensor\n");
+		pr_debug("sensor type is EGIS ET715 sensor\n");
 	} else if ((buf1 == 0x07) && (buf2 == 0x14)) {
 		etspi->sensortype = SENSOR_EGISOPTICAL;
-		pr_info("sensor type is EGIS ET713S sensor\n");
+		pr_debug("sensor type is EGIS ET713S sensor\n");
 	} else if ((buf1 == 0x07) && (buf2 == 0x15)) {
 		etspi->sensortype = SENSOR_EGISOPTICAL;
-		pr_info("sensor type is EGIS EL721 sensor\n");
+		pr_debug("sensor type is EGIS EL721 sensor\n");
 	} else {
 		etspi->sensortype = SENSOR_FAILED;
-		pr_info("sensor type is FAILED\n");
+		pr_debug("sensor type is FAILED\n");
 		return -ENODEV;
 	}
 	return 0;
@@ -783,12 +783,12 @@ static ssize_t et7xx_type_check_show(struct device *dev,
 
 	do {
 		retval = et7xx_type_check(data);
-		pr_info("type (%u), retry (%d)\n",
+		pr_debug("type (%u), retry (%d)\n",
 			data->sensortype, retry);
 	} while (!data->sensortype && ++retry < 3);
 
 	if (retval == -ENODEV)
-		pr_info("type check fail\n");
+		pr_debug("type check fail\n");
 #endif
 	return snprintf(buf, PAGE_SIZE, "%d\n", data->sensortype);
 }
@@ -852,7 +852,7 @@ static void et7xx_work_func_debug(struct work_struct *work)
 
 	logger = container_of(work, struct debug_logger, work_debug);
 	etspi = dev_get_drvdata(logger->dev);
-	pr_info("ldo: %d, sleep: %d, tz: %d, spi_value: 0x%x, type: %s\n",
+	pr_debug("ldo: %d, sleep: %d, tz: %d, spi_value: 0x%x, type: %s\n",
 		etspi->ldo_enabled, gpio_get_value(etspi->sleepPin),
 		etspi->tz_mode, etspi->spi_value,
 		sensor_status[etspi->sensortype + 2]);
@@ -891,7 +891,7 @@ static int et7xx_probe_common(struct device *dev, struct et7xx_data *etspi)
 	int retry = 0;
 #endif
 
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 
 	/* Initialize the driver data */
 	etspi->dev = dev;
@@ -929,11 +929,11 @@ static int et7xx_probe_common(struct device *dev, struct et7xx_data *etspi)
 #ifndef ENABLE_SENSORS_FPRINT_SECURE
 	do {
 		retval = et7xx_type_check(etspi);
-		pr_info("type (%u), retry (%d)\n", etspi->sensortype, retry);
+		pr_debug("type (%u), retry (%d)\n", etspi->sensortype, retry);
 	} while (!etspi->sensortype && ++retry < 3);
 
 	if (retval == -ENODEV)
-		pr_info("type check fail\n");
+		pr_debug("type check fail\n");
 #endif
 
 	/* If we can allocate a minor number, hook up this device.
@@ -973,7 +973,7 @@ static int et7xx_probe_common(struct device *dev, struct et7xx_data *etspi)
 	if (retval)
 		goto et7xx_sysfs_failed;
 	enable_fp_debug_timer(etspi->logger);
-	pr_info("is successful\n");
+	pr_debug("is successful\n");
 	return retval;
 
 et7xx_sysfs_failed:
@@ -998,7 +998,7 @@ static int et7xx_probe(struct platform_device *pdev)
 	int retval = -ENOMEM;
 	struct et7xx_data *etspi;
 
-	pr_info("Platform_device Entry\n");
+	pr_debug("Platform_device Entry\n");
 	etspi = alloc_platformdata(&pdev->dev);
 	if (etspi == NULL)
 		goto et7xx_platform_alloc_failed;
@@ -1010,7 +1010,7 @@ static int et7xx_probe(struct platform_device *pdev)
 	if (retval)
 		goto et7xx_platform_probe_failed;
 
-	pr_info("is successful\n");
+	pr_debug("is successful\n");
 	return retval;
 
 et7xx_platform_probe_failed:
@@ -1025,7 +1025,7 @@ static int et7xx_probe(struct spi_device *spi)
 	int retval = -ENOMEM;
 	struct et7xx_data *etspi;
 
-	pr_info("spi_device Entry\n");
+	pr_debug("spi_device Entry\n");
 	etspi = alloc_platformdata(&spi->dev);
 	if (etspi == NULL)
 		goto et7xx_spi_alloc_failed;
@@ -1049,7 +1049,7 @@ static int et7xx_probe(struct spi_device *spi)
 	if (retval)
 		goto et7xx_spi_probe_failed;
 
-	pr_info("is successful\n");
+	pr_debug("is successful\n");
 	return retval;
 
 et7xx_spi_probe_failed:
@@ -1065,7 +1065,7 @@ static int et7xx_remove_common(struct device *dev)
 {
 	struct et7xx_data *etspi = dev_get_drvdata(dev);
 
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 	if (etspi != NULL) {
 		disable_fp_debug_timer(etspi->logger);
 		et7xx_platformUninit(etspi);
@@ -1102,7 +1102,7 @@ static int et7xx_pm_suspend(struct device *dev)
 {
 	struct et7xx_data *etspi = dev_get_drvdata(dev);
 
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 	disable_fp_debug_timer(etspi->logger);
 	return 0;
 }
@@ -1111,7 +1111,7 @@ static int et7xx_pm_resume(struct device *dev)
 {
 	struct et7xx_data *etspi = dev_get_drvdata(dev);
 
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 	enable_fp_debug_timer(etspi->logger);
 	return 0;
 }
@@ -1147,7 +1147,7 @@ static int __init et7xx_init(void)
 {
 	int retval = 0;
 
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 
 	/* Claim our 256 reserved device numbers.  Then register a class
 	 * that will key udev/mdev to add/remove /dev nodes.  Last, register
@@ -1179,13 +1179,13 @@ static int __init et7xx_init(void)
 		return retval;
 	}
 
-	pr_info("is successful\n");
+	pr_debug("is successful\n");
 	return retval;
 }
 
 static void __exit et7xx_exit(void)
 {
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 
 #ifndef ENABLE_SENSORS_FPRINT_SECURE
 	spi_unregister_driver(&et7xx_spi_driver);

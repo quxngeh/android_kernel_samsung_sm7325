@@ -626,7 +626,7 @@ int et7xx_io_read_cis_register(struct et7xx_data *etspi, u8 *addr, u8 *buf)
 		return -EFAULT;
 	}
 	tr[5] = tr[0] + tr[1] + tr[2] + tr[3] + tr[4];
-	pr_info("len(%d) addr(%p) i2c(%x) addrH(%x) addrL(%x) crc(%x) buf(%p)\n",
+	pr_debug("len(%d) addr(%p) i2c(%x) addrH(%x) addrL(%x) crc(%x) buf(%p)\n",
 		read_len, addr, tr[1], tr[2], tr[3], tr[5], buf);
 	spi_message_init(&m);
 	spi_message_add_tail(&xfer_addr, &m);
@@ -646,7 +646,7 @@ int et7xx_io_read_cis_register(struct et7xx_data *etspi, u8 *addr, u8 *buf)
 			return retval;
 		}
 		if (tr[0] == 0xAA) {
-			pr_info("tr[0] = %x, try_time(%d)\n", tr[0], try_time);
+			pr_debug("tr[0] = %x, try_time(%d)\n", tr[0], try_time);
 			break;
 		}
 		usleep_range(10, 20);
@@ -661,7 +661,7 @@ int et7xx_io_read_cis_register(struct et7xx_data *etspi, u8 *addr, u8 *buf)
 	tr[3] = 0x00;
 	tr[4] = 0x00;
 	tr[5] = tr[0] + tr[1] + tr[2] + tr[3] + tr[4];
-	pr_info("op(%d) i2c(%x) crc(%d)\n", tr[0], tr[1], tr[5]);
+	pr_debug("op(%d) i2c(%x) crc(%d)\n", tr[0], tr[1], tr[5]);
 	spi_message_init(&m);
 	spi_message_add_tail(&xfer_addr, &m);
 	retval = spi_sync(etspi->spi, &m);
@@ -671,7 +671,7 @@ int et7xx_io_read_cis_register(struct et7xx_data *etspi, u8 *addr, u8 *buf)
 	}
 
 	tr[0] = 0x00;
-	pr_info("get data(0x81) tr[0] = %x\n", tr[0]);
+	pr_debug("get data(0x81) tr[0] = %x\n", tr[0]);
 	spi_message_init(&m);
 	spi_message_add_tail(&xfer_data, &m);
 	retval = spi_sync(etspi->spi, &m);
@@ -681,7 +681,7 @@ int et7xx_io_read_cis_register(struct et7xx_data *etspi, u8 *addr, u8 *buf)
 	}
 
 	val = tr[0];
-	pr_info("val = %x\n", val);
+	pr_debug("val = %x\n", val);
 	if (copy_to_user((u8 __user *) (uintptr_t) buf, &val, 1)) {
 		pr_err("buffer copy_to_user fail retval\n");
 		return -EFAULT;
@@ -718,7 +718,7 @@ int et7xx_io_write_cis_register(struct et7xx_data *etspi, u8 *buf)
 		pr_err("buffer copy_from_user fail. buf(%p)\n", buf);
 		return -EFAULT;
 	}
-	pr_info("write_len = %d addrH = %x addrL = %x data = %x buf = %p\n",
+	pr_debug("write_len = %d addrH = %x addrL = %x data = %x buf = %p\n",
 		write_len, val[0], val[1], val[2], buf);
 
 	tx[2] = val[0];
@@ -744,7 +744,7 @@ int et7xx_io_write_cis_register(struct et7xx_data *etspi, u8 *buf)
 			return retval;
 		}
 		if (tx[0] == 0xAA) {
-			pr_info("tx[0] == 0xAA, try_time = %d\n", try_time);
+			pr_debug("tx[0] == 0xAA, try_time = %d\n", try_time);
 			break;
 		}
 		usleep_range(10, 20);
@@ -776,7 +776,7 @@ int et7xx_io_pre_capture(struct et7xx_data *etspi)
 		.len = 1,
 	};
 
-	pr_info("tx[0] = %d\n", tx[0]);
+	pr_debug("tx[0] = %d\n", tx[0]);
 
 	tx[5] = tx[0] + tx[1] + tx[2] + tx[3] + tx[4];
 
@@ -798,7 +798,7 @@ int et7xx_io_pre_capture(struct et7xx_data *etspi)
 			return retval;
 		}
 		if (tx[0] == 0xAA) {
-			pr_info("tx[0] == 0xAA, try_time = %d\n", try_time);
+			pr_debug("tx[0] == 0xAA, try_time = %d\n", try_time);
 			break;
 		}
 		usleep_range(10, 20);
@@ -838,14 +838,14 @@ int et7xx_io_get_cis_frame(struct et7xx_data *etspi, u8 *fr, u32 size)
 	if (buf == NULL)
 		return -ENOMEM;
 
-	pr_info("size = %d,  buf = %p, fr = %p\n", size, buf, fr);
+	pr_debug("size = %d,  buf = %p, fr = %p\n", size, buf, fr);
 	/*read sector 0.*/
 	xfer_data.rx_buf = buf;
 	xfer_data.len = 60*1024;
 
 	tx[4] = 60;
 	tx[5] = tx[0] + tx[1] + tx[2] + tx[3] + tx[4];
-	pr_info("(0) xfer_data.len = %d, rx_buf = %p, tx[2](%x), tx[3](%x), tx[4](%x)\n",
+	pr_debug("(0) xfer_data.len = %d, rx_buf = %p, tx[2](%x), tx[3](%x), tx[4](%x)\n",
 		xfer_data.len, xfer_data.rx_buf, tx[2], tx[3], tx[4]);
 
 	spi_message_init(&m);
@@ -868,7 +868,7 @@ int et7xx_io_get_cis_frame(struct et7xx_data *etspi, u8 *fr, u32 size)
 	tx[2] = 60;
 	tx[4] = 43;
 	tx[5] = tx[0] + tx[1] + tx[2] + tx[3] + tx[4];
-	pr_info("(1) xfer_data.len = %d, rx_buf = %p, tx[2](%x), tx[3](%x), tx[4](%x)\n",
+	pr_debug("(1) xfer_data.len = %d, rx_buf = %p, tx[2](%x), tx[3](%x), tx[4](%x)\n",
 		size_et736 - 60 * 1024, buf + 60 * 1024, tx[2], tx[3], tx[4]);
 	usleep_range(10 * 1000, 12 * 1000);
 	spi_message_init(&m);
@@ -891,7 +891,7 @@ int et7xx_io_get_cis_frame(struct et7xx_data *etspi, u8 *fr, u32 size)
 		goto end;
 	}
 
-	pr_info("(1) xfer_data.len = %d, rx_buf = %p, tx[1](%x), tx[2](%x), tx[3](%x)\n",
+	pr_debug("(1) xfer_data.len = %d, rx_buf = %p, tx[1](%x), tx[2](%x), tx[3](%x)\n",
 			xfer_data.len, xfer_data.rx_buf, tx[1], tx[2], tx[3]);
 
 	if (copy_to_user((u8 __user *) (uintptr_t) fr, buf, size)) {
@@ -918,7 +918,7 @@ int et7xx_io_transfer_command(struct et7xx_data *etspi, u8 *tx, u8 *rx,
 	    .len = size,
 	};
 
-	pr_info("tx(%p), rx(%p), size(%d)\n", tx, rx, size);
+	pr_debug("tx(%p), rx(%p), size(%d)\n", tx, rx, size);
 	tr = kzalloc(size, GFP_KERNEL);
 	if (tr == NULL)
 		return -ENOMEM;
@@ -974,7 +974,7 @@ int et7xx_write_register(struct et7xx_data *etspi, u8 addr, u8 buf)
 	retval = spi_sync(etspi->spi, &m);
 
 	if (retval == 0) {
-		pr_info("address = %x\n", addr);
+		pr_debug("address = %x\n", addr);
 	} else {
 		pr_err("read data error retval = %d\n", retval);
 	}
@@ -1006,7 +1006,7 @@ int et7xx_read_register(struct et7xx_data *etspi, u8 addr, u8 *buf)
 
 	if (retval == 0) {
 		*buf = result[2];
-		pr_info("address = %x result = %x %x\n", addr, result[1], result[2]);
+		pr_debug("address = %x result = %x %x\n", addr, result[1], result[2]);
 	} else {
 		pr_err("read data error retval = %d\n", retval);
 	}
@@ -1066,7 +1066,7 @@ int et7xx_eeprom_rdsr(struct et7xx_data *etspi, u8 *eeprom_status)
 			pr_err("buffer copy_to_user fail\n");
 			retval = -EFAULT;
 		}
-		pr_info("eeprom_status  = %d\n", buf[1]);
+		pr_debug("eeprom_status  = %d\n", buf[1]);
 	}
 
 	return retval;
@@ -1098,7 +1098,7 @@ int et7xx_eeprom_read_status_internal(struct et7xx_data *etspi, u8 *eeprom_statu
 		pr_err("spi_sync error retval = %d\n", retval);
 	} else {
 		*eeprom_status = buf[1];
-		pr_info("eeprom_status  = %d\n", *eeprom_status);
+		pr_debug("eeprom_status  = %d\n", *eeprom_status);
 	}
 
 	return retval;
@@ -1166,7 +1166,7 @@ int et7xx_eeprom_sector_erase(struct et7xx_data *etspi, struct egis_ioc_transfer
 		goto end;
 	}
 
-	pr_info("Init ioc->len = %d, buf[1] = 0x%x buf[2] = 0x%x, buf[3] = 0x%x\n",
+	pr_debug("Init ioc->len = %d, buf[1] = 0x%x buf[2] = 0x%x, buf[3] = 0x%x\n",
 		ioc->len, buf[1], buf[2], buf[3]);
 
 	xfer.len = ioc->len + 1; /* OP code */
@@ -1221,7 +1221,7 @@ int et7xx_eeprom_block_erase(struct et7xx_data *etspi, struct egis_ioc_transfer 
 		goto end;
 	}
 
-	pr_info("Init ioc->len = %d, buf[1] = 0x%x buf[2] = 0x%x, buf[3] = 0x%x\n",
+	pr_debug("Init ioc->len = %d, buf[1] = 0x%x buf[2] = 0x%x, buf[3] = 0x%x\n",
 		ioc->len, buf[1], buf[2], buf[3]);
 
 	xfer.len = ioc->len + 1; /* OP code */
@@ -1286,7 +1286,7 @@ int et7xx_eeprom_read(struct et7xx_data *etspi, struct egis_ioc_transfer *ioc)
 		.len = 0,
 	};
 
-	pr_info("Version is 1128-3");
+	pr_debug("Version is 1128-3");
 
 	if (copy_from_user(addr, (const u8 __user *) (uintptr_t) ioc->tx_buf
 		, MICROCHIP_SST_ADDRESS_SIZE)) {
@@ -1301,7 +1301,7 @@ int et7xx_eeprom_read(struct et7xx_data *etspi, struct egis_ioc_transfer *ioc)
 				(xfer.len % DIVISION_OF_IMAGE));
 	}
 
-	pr_info("xfer.len = %d, addr[0] = 0x%x addr[1] = 0x%x, addr[2] = 0x%x\n",
+	pr_debug("xfer.len = %d, addr[0] = 0x%x addr[1] = 0x%x, addr[2] = 0x%x\n",
 		xfer.len, addr[0], addr[1], addr[2]);
 
 	buf = kzalloc(xfer.len, GFP_KERNEL);
@@ -1315,7 +1315,7 @@ int et7xx_eeprom_read(struct et7xx_data *etspi, struct egis_ioc_transfer *ioc)
 	buf[0] = MICROCHIP_SST_READ;
 	memcpy(buf + 1, addr, MICROCHIP_SST_ADDRESS_SIZE);
 
-	pr_info("ioc->len = %d, xfer.len = %d, buf = %p ", ioc->len, xfer.len, buf);
+	pr_debug("ioc->len = %d, xfer.len = %d, buf = %p ", ioc->len, xfer.len, buf);
 
 	spi_message_init(&m);
 	spi_message_add_tail(&xfer, &m);
@@ -1353,7 +1353,7 @@ int et7xx_eeprom_high_speed_read(struct et7xx_data *etspi, struct egis_ioc_trans
 		.len = 0,
 	};
 
-	pr_info("Version is 1124-5");
+	pr_debug("Version is 1124-5");
 
 	if (copy_from_user(addr, (const u8 __user *) (uintptr_t) ioc->tx_buf
 		, MICROCHIP_SST_ADDRESS_SIZE)) {
@@ -1368,7 +1368,7 @@ int et7xx_eeprom_high_speed_read(struct et7xx_data *etspi, struct egis_ioc_trans
 				(xfer.len % DIVISION_OF_IMAGE));
 	}
 
-	pr_info("xfer.len = %d, addr[0] = 0x%x addr[1] = 0x%x, addr[2] = 0x%x\n",
+	pr_debug("xfer.len = %d, addr[0] = 0x%x addr[1] = 0x%x, addr[2] = 0x%x\n",
 		xfer.len, addr[0], addr[1], addr[2]);
 
 	buf = kzalloc(xfer.len + MICROCHIP_SST_HIGH_SPEED_READ_DUMMY_LEN,
@@ -1383,7 +1383,7 @@ int et7xx_eeprom_high_speed_read(struct et7xx_data *etspi, struct egis_ioc_trans
 	buf[0] = MICROCHIP_SST_READ;
 	memcpy(buf + 1, addr, MICROCHIP_SST_ADDRESS_SIZE);
 
-	pr_info("ioc->len = %d, xfer.len = %d, buf = %p ",
+	pr_debug("ioc->len = %d, xfer.len = %d, buf = %p ",
 		ioc->len, xfer.len, buf);
 
 	spi_message_init(&m);
@@ -1442,7 +1442,7 @@ int et7xx_eeprom_write(struct et7xx_data *etspi, struct egis_ioc_transfer *ioc)
 		goto end;
 	}
 
-	pr_info("Init ioc->len = %d, buf[1] = 0x%x buf[2] = 0x%x, buf[3] = 0x%x\n",
+	pr_debug("Init ioc->len = %d, buf[1] = 0x%x buf[2] = 0x%x, buf[3] = 0x%x\n",
 		ioc->len, buf[1], buf[2], buf[3]);
 
 	xfer.len = ioc->len + 1; /* OP code */
@@ -1465,7 +1465,7 @@ end:
 
 void et7xx_eeprom_finish_operation(struct et7xx_data *etspi)
 {
-	pr_info("Entry\n");
+	pr_debug("Entry\n");
 	gpio_set_value(etspi->sleepPin, 1);
 	usleep_range(1050, 1100);
 	gpio_set_value(etspi->sleepPin, 0);
@@ -1555,9 +1555,9 @@ int et7xx_eeprom_write_in_non_tz(struct et7xx_data *etspi, struct egis_ioc_trans
 		MICROCHIP_SST_PAGE_PROGRAM_LIMITATION != 0)
 		page_count++;
 
-	pr_info("Init data : ioc->len = %d, page_count = %d\n",
+	pr_debug("Init data : ioc->len = %d, page_count = %d\n",
 		ioc->len, page_count);
-	pr_info("Init ioc->len = %d, address = 0x%x address[1] = 0x%x address[2] = 0x%x, address[3] = 0x%x\n",
+	pr_debug("Init ioc->len = %d, address = 0x%x address[1] = 0x%x address[2] = 0x%x, address[3] = 0x%x\n",
 		ioc->len, address_64bits, data[0], data[1], data[2]);
 
 write_eeprom:
@@ -1579,7 +1579,7 @@ write_eeprom:
 		current_len = MICROCHIP_SST_PAGE_PROGRAM_LIMITATION;
 	}
 
-	pr_info("Run data : ioc->len = %d, page_count = %d\n",
+	pr_debug("Run data : ioc->len = %d, page_count = %d\n",
 		ioc->len, page_count);
 
 	xfer.len = MICROCHIP_SST_RW_OFFSET + current_len;
@@ -1592,9 +1592,9 @@ write_eeprom:
 	memcpy(buf + MICROCHIP_SST_RW_OFFSET, data + MICROCHIP_SST_ADDRESS_SIZE +
 		(index * MICROCHIP_SST_PAGE_PROGRAM_LIMITATION), current_len);
 
-	pr_info("Run index = %d page_count = %d current_len = %d, xfer.len = %d\n",
+	pr_debug("Run index = %d page_count = %d current_len = %d, xfer.len = %d\n",
 		index, page_count, current_len, xfer.len);
-	pr_info("Run address = 0x%x address[1] = 0x%x address[2] = 0x%x, address[3] = 0x%x\n",
+	pr_debug("Run address = 0x%x address[1] = 0x%x address[2] = 0x%x, address[3] = 0x%x\n",
 		address_64bits, buf[1], buf[2], buf[3]);
 
 	spi_message_init(&m);

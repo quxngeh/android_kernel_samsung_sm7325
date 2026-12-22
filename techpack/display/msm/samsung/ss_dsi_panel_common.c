@@ -773,10 +773,10 @@ void ss_delay(s64 delay, ktime_t from)
 	wait_ms = delay - past_ms;
 
 	if (wait_ms > 0) {
-		pr_info("[SDE] delay:%lld, past:%lld, need wait_ms:%lld [ms] start\n", delay, past_ms, wait_ms);
+		pr_debug("[SDE] delay:%lld, past:%lld, need wait_ms:%lld [ms] start\n", delay, past_ms, wait_ms);
 		usleep_range(wait_ms*1000, wait_ms*1000);
 	} else
-		pr_info("[SDE] delay:%lld, past:%lld, [ms] skip\n", delay, past_ms);
+		pr_debug("[SDE] delay:%lld, past:%lld, [ms] skip\n", delay, past_ms);
 
 	return;
 }

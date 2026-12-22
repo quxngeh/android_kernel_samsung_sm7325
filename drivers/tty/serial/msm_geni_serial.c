@@ -3688,7 +3688,7 @@ static int msm_geni_serial_runtime_suspend(struct device *dev)
 	u32 geni_status = geni_read_reg_nolog(port->uport.membase,
 							SE_GENI_STATUS);
 
-	dev_info(dev, "%s: Start\n", __func__);
+	dev_dbg(dev, "%s: Start\n", __func__);
 	IPC_LOG_MSG(port->ipc_log_pwr, "%s: Start\n", __func__);
 	/* Flow off from UART only for In band sleep(IBS)
 	 * Avoid manual RFR FLOW ON for Out of band sleep(OBS).
@@ -3751,9 +3751,11 @@ static int msm_geni_serial_runtime_suspend(struct device *dev)
 		enable_irq(port->wakeup_irq);
 	}
 	IPC_LOG_MSG(port->ipc_log_pwr, "%s: End\n", __func__);
-	dev_info(dev, "%s: End\n", __func__);
+	dev_dbg(dev, "%s: End\n", __func__);
 	__pm_relax(port->geni_wake);
 exit_runtime_suspend:
+	if (ret)
+		__pm_relax(port->geni_wake);
 	return ret;
 }
 
@@ -3764,11 +3766,12 @@ static int msm_geni_serial_runtime_resume(struct device *dev)
 	int ret = 0;
 
 	/*
-	 * Do an unconditional relax followed by a stay awake in case the
-	 * wake source is activated by the wakeup isr.
+	 * Do an unconditional relax followed by a bounded wake event in case
+	 * the wake source is activated by the wakeup isr. A timeout prevents
+	 * an active-session wake lock from leaking if runtime suspend fails.
 	 */
 	__pm_relax(port->geni_wake);
-	__pm_stay_awake(port->geni_wake);
+	__pm_wakeup_event(port->geni_wake, 30000);
 	if (port->wakeup_irq > 0)
 		disable_irq(port->wakeup_irq);
 	/*

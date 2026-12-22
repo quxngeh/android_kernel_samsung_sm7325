@@ -530,7 +530,7 @@ static void sm5714_vbatocv_check(struct sm5714_fuelgauge_data *fuelgauge)
 			fuelgauge->info.iocv_error_count++;
 		}
 
-		pr_info("%s: sm5714 FG iocv_error_count (%d)\n", __func__, fuelgauge->info.iocv_error_count);
+		pr_debug("%s: sm5714 FG iocv_error_count (%d)\n", __func__, fuelgauge->info.iocv_error_count);
 
 		if (fuelgauge->info.iocv_error_count > 3) /* prevent to overflow */
 			fuelgauge->info.iocv_error_count = 4;
@@ -539,12 +539,12 @@ static void sm5714_vbatocv_check(struct sm5714_fuelgauge_data *fuelgauge)
 	}
 
 	if (fuelgauge->info.iocv_error_count > 3) {
-		pr_info("%s: p_v - v = (%d)\n", __func__, fuelgauge->info.p_batt_voltage - fuelgauge->info.batt_voltage);
+		pr_debug("%s: p_v - v = (%d)\n", __func__, fuelgauge->info.p_batt_voltage - fuelgauge->info.batt_voltage);
 		if (abs(fuelgauge->info.p_batt_voltage - fuelgauge->info.batt_voltage) > 15) { /* 15mV over */
 			fuelgauge->info.iocv_error_count = 0;
 		} else {
 			/* mode change to mix RS manual mode */
-			pr_info("%s: mode change to mix RS manual mode\n", __func__);
+			pr_debug("%s: mode change to mix RS manual mode\n", __func__);
 			/* RS manual value write */
 			sm5714_fg_write_sram(fuelgauge, SM5714_FG_ADDR_SRAM_RS_MAX, fuelgauge->info.rs_value[0]+5);
 		}
@@ -553,7 +553,7 @@ static void sm5714_vbatocv_check(struct sm5714_fuelgauge_data *fuelgauge)
 		if (fuelgauge->vempty_mode != VEMPTY_MODE_HW) {
 			if ((fuelgauge->info.p_batt_voltage < fuelgauge->info.n_tem_poff) &&
 				(fuelgauge->info.batt_voltage < fuelgauge->info.n_tem_poff) && (!fuelgauge->is_charging)) {
-				pr_info("%s: mode change to normal tem mix RS manual mode\n", __func__);
+				pr_debug("%s: mode change to normal tem mix RS manual mode\n", __func__);
 				/* mode change to mix RS manual mode */
 				/* RS manual value write */
 				if ((fuelgauge->info.p_batt_voltage <
@@ -571,7 +571,7 @@ static void sm5714_vbatocv_check(struct sm5714_fuelgauge_data *fuelgauge)
 		} else { /* voltage mode with 3.25V, VEMPTY_MODE_HW mode */
 			if ((fuelgauge->info.p_batt_voltage < fuelgauge->info.l_tem_poff) &&
 				(fuelgauge->info.batt_voltage < fuelgauge->info.l_tem_poff) && (!fuelgauge->is_charging)) {
-				pr_info("%s: mode change to normal tem mix RS manual mode\n", __func__);
+				pr_debug("%s: mode change to normal tem mix RS manual mode\n", __func__);
 				/* mode change to mix RS manual mode */
 				/* RS manual value write */
 				if ((fuelgauge->info.p_batt_voltage <
@@ -1383,7 +1383,7 @@ int sm5714_fg_alert_init(struct sm5714_fuelgauge_data *fuelgauge, int soc)
 
     value_soc_alarm = soc;
 
-	pr_info("%s: fg_irq= 0x%x, INT_STATUS=0x%x, SOC_ALARM=0x%x \n",
+	pr_debug("%s: fg_irq= 0x%x, INT_STATUS=0x%x, SOC_ALARM=0x%x \n",
 		__func__, fuelgauge->fg_irq, ret, value_soc_alarm);
 
 	return 1;
@@ -2014,7 +2014,7 @@ static int sm5714_fg_get_property(struct power_supply *psy,
 	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
 		val->intval =
 			fuelgauge->battery_data->Capacity * fuelgauge->raw_capacity;
-		pr_info("%s: charge_counter = %d \n", __func__, val->intval);
+		pr_debug("%s: charge_counter = %d \n", __func__, val->intval);
 		break;
 #if defined(CONFIG_BATTERY_AGE_FORECAST)
 	case POWER_SUPPLY_PROP_CAPACITY_LEVEL:
@@ -2117,7 +2117,7 @@ static int sm5714_fg_set_property(struct power_supply *psy,
 	case POWER_SUPPLY_PROP_HEALTH:
 		fuelgauge->info.flag_charge_health =
 		(val->intval == POWER_SUPPLY_HEALTH_GOOD) ? 1 : 0;
-		pr_info("%s: charge health from charger = 0x%x\n", __func__, val->intval);
+		pr_debug("%s: charge health from charger = 0x%x\n", __func__, val->intval);
 		break;
 	case POWER_SUPPLY_PROP_ENERGY_NOW:
 		sm5714_fg_reset_capacity_by_jig_connection(fuelgauge);
@@ -2183,7 +2183,7 @@ static irqreturn_t sm5714_fg_irq_thread(int irq, void *irq_data)
 {
 	struct sm5714_fuelgauge_data *fuelgauge = irq_data;
 
-	pr_info("%s\n", __func__);
+	pr_debug("%s\n", __func__);
 
 	if (fuelgauge->is_fuel_alerted) {
 		return IRQ_HANDLED;

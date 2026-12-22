@@ -1222,7 +1222,7 @@ int sec_usb_thm_overheatlimit(struct sec_battery_info *battery)
 	int usb_temp = battery->usb_temp;
 
 	if (!use_usb_temp) {
-		pr_err("%s: USB_THM, Invalid Temp Check Type, usb_thm <- bat_thm\n", __func__);
+		pr_debug("%s: USB_THM, Invalid Temp Check Type, usb_thm <- bat_thm\n", __func__);
 		battery->usb_temp = battery->temperature;
 		usb_temp = battery->temperature;
 	}
@@ -1374,7 +1374,7 @@ void sec_bat_thermal_check(struct sec_battery_info *battery)
 	}
 
 	if (battery->pdata->bat_thm_info.check_type == SEC_BATTERY_TEMP_CHECK_NONE) {
-		pr_err("%s: BAT_THM, Invalid Temp Check Type\n", __func__);
+		pr_debug("%s: BAT_THM, Invalid Temp Check Type\n", __func__);
 		return;
 	} else {
 		/* COLD - COOL3 - COOL2 - COOL1 - NORMAL - WARM - OVERHEAT - OVERHEATLIMIT*/
