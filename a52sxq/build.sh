@@ -5,8 +5,8 @@
 #   git clone --depth=1 -b a52sxq-coloros \
 #       https://github.com/quxngeh/android_kernel_samsung_sm7325.git kernel
 #   cd kernel && ./a52sxq/build.sh            # no root      -> ColorOS-Kernel-<ver>-a52sxq-<YYYYMMDD>.zip
-#   ./a52sxq/build.sh --ksunext               # KernelSU Next -> ColorOS-Kernel-<ver>-a52sxq-KSUNext-<YYYYMMDD>.zip (needs the
-#                                             # a52sxq-coloros-ksunext branch)
+#   ./a52sxq/build.sh --sukisu                # SukiSU-Nova -> ColorOS-Kernel-<ver>-a52sxq-SukiSU-<YYYYMMDD>.zip (needs the
+#                                             # linux-5.4-coloros-sukisu branch)
 #
 # Works on Ubuntu 24.04 (x86_64 or arm64) and Debian 12. The toolchain is
 # pinned to clang/lld 18, the version the shipped kernels were built with.
@@ -16,8 +16,8 @@ usage() {
     cat <<'EOF'
 Usage: a52sxq/build.sh [options]
 
-  --ksunext       build with KernelSU Next (CONFIG_KSU=y); the checkout must contain
-                  drivers/kernelsu (branch a52sxq-coloros-ksunext)
+  --sukisu        build with SukiSU-Nova (CONFIG_KSU=y); the checkout must contain
+                  drivers/kernelsu (branch linux-5.4-coloros-sukisu)
   --out DIR       where to write the zip (default: a52sxq/out)
   -j N            parallel jobs (default: nproc)
   --skip-deps     do not install packages (already set up)
@@ -26,7 +26,7 @@ Usage: a52sxq/build.sh [options]
 EOF
 }
 
-KSUNEXT=0
+SUKISU=0
 JOBS=$(nproc)
 SKIP_DEPS=0
 CONFIG_ONLY=0
@@ -36,7 +36,7 @@ EXPECTED_MODULES=87
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --ksunext) KSUNEXT=1 ;;
+        --sukisu|--ksunext) SUKISU=1 ;;
         --out) OUT=$(realpath -m "$2"); shift ;;
         -j) JOBS=$2; shift ;;
         -j*) JOBS=${1#-j} ;;
@@ -97,10 +97,10 @@ clang --version | head -1 | grep -q ' 18\.' || die "expected clang 18, got: $(cl
 cd "$ROOT"
 [ -f arch/arm64/configs/vendor/lineage-a52sxq_defconfig ] || die "run this from the a52sxq kernel repository"
 
-if [ "$KSUNEXT" -eq 1 ] && [ ! -f drivers/kernelsu/Kconfig ]; then
-    die "--ksunext needs drivers/kernelsu. Check out the KernelSU Next branch first:
-  git fetch --depth=1 origin a52sxq-coloros-ksunext
-  git checkout -B a52sxq-coloros-ksunext FETCH_HEAD"
+if [ "$SUKISU" -eq 1 ] && [ ! -f drivers/kernelsu/Makefile ]; then
+    die "--sukisu needs drivers/kernelsu. Check out the SukiSU-Nova branch first:
+  git fetch --depth=1 origin linux-5.4-coloros-sukisu
+  git checkout -B linux-5.4-coloros-sukisu FETCH_HEAD"
 fi
 
 if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
@@ -114,23 +114,26 @@ log "Generating .config"
 # Keep ThinLTO enabled from defconfig for performance, while keeping CFI off.
 scripts/config --file .config -e LTO -e LTO_CLANG -e THINLTO -d LTO_NONE \
     -d CFI_CLANG -d CFI_CLANG_SHADOW
-if [ "$KSUNEXT" -eq 1 ]; then
-    scripts/config --file .config -e KSU -d KSU_DEBUG -d KSU_MANUAL_SU -d KPM \
-        -d KSU_DISABLE_MANAGER -d KSU_DISABLE_POLICY \
-        -d KSU_MANUAL_HOOK -d KSU_KPROBES_HOOK -e KSU_SYSCALL_TABLE_HOOK
+if [ "$SUKISU" -eq 1 ]; then
+    scripts/config --file .config -e KSU -d KSU_DEBUG -d KPM -d KSU_SUSFS \
+        -d KSU_HACK_ARM64_BRANCH_LINK -e KSU_TAMPER_SYSCALL_TABLE -e KSU_LSM_SECURITY_HOOKS \
+        -d KSU_HOSTSREDIRECT -e KSU_HEURISTIC_IN_TREE_BUILD -d KSU_ENABLE_FULL_UID_CHECKS \
+        -d KSU_THRONE_TRACKER_ALWAYS_THREADED -d KSU_NOPRINTK -d KSU_SHELL_HAS_SU_ALWAYS
 elif [ -f drivers/kernelsu/Kconfig ]; then
-    # This branch defaults KSU to y even without --ksunext.
+    # This branch defaults KSU to y even without --sukisu.
     scripts/config --file .config -d KSU
 fi
 "${MAKE[@]}" olddefconfig >/dev/null
 grep -q '^CONFIG_THINLTO=y' .config || die "ThinLTO is not enabled in .config"
-if [ "$KSUNEXT" -eq 1 ]; then
+if [ "$SUKISU" -eq 1 ]; then
     grep -q '^CONFIG_KSU=y' .config || die "CONFIG_KSU did not stick in .config"
-    grep -q '^CONFIG_KSU_SYSCALL_TABLE_HOOK=y' .config || die "syscall table hook not selected"
+    grep -q '^CONFIG_KSU_TAMPER_SYSCALL_TABLE=y' .config || die "syscall table hook not selected"
+    grep -q '^CONFIG_KSU_LSM_SECURITY_HOOKS=y' .config || die "LSM hooks not selected"
+    ! grep -q '^CONFIG_KSU_SUSFS=y' .config || die "CONFIG_KSU_SUSFS requires the SUSFS kernel patches"
 elif grep -Eq '^CONFIG_KSU=(y|m)$' .config; then
-    die "refusing to label a KernelSU build as noroot"
+    die "refusing to label a SukiSU build as noroot"
 fi
-echo "config OK (ksunext=$KSUNEXT)"
+echo "config OK (sukisu=$SUKISU)"
 [ "$CONFIG_ONLY" -eq 0 ] || exit 0
 
 log "Building with $JOBS jobs"
@@ -141,7 +144,7 @@ elapsed=$((SECONDS - start))
 KREL=$(cat include/config/kernel.release)
 SHA=$(git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 VARIANT=noroot
-[ "$KSUNEXT" -eq 0 ] || VARIANT=ksunext
+[ "$SUKISU" -eq 0 ] || VARIANT=sukisu
 
 log "Packaging $KREL ($VARIANT)"
 STAGE=$(mktemp -d)
@@ -167,19 +170,19 @@ for m in "$STAGE"/modules/*.ko; do
 done
 [ "$bad" -eq 0 ] || die "module vermagic does not match $KREL"
 
-if [ "$KSUNEXT" -eq 0 ]; then
+if [ "$SUKISU" -eq 0 ]; then
     sed -i "s|^kernel.string=.*|kernel.string=ColorOS kernel $KREL by quxng|" "$STAGE/anykernel.sh"
 else
-    sed -i "s|^kernel.string=.*|kernel.string=ColorOS kernel (KSU-Next) $KREL by quxng|" "$STAGE/anykernel.sh"
+    sed -i "s|^kernel.string=.*|kernel.string=ColorOS kernel (SukiSU Nova) $KREL by quxng|" "$STAGE/anykernel.sh"
 fi
 
 mkdir -p "$OUT"
 KVER="${KREL%%-*}"
 BUILD_DATE="$(date +%Y%m%d)"
-if [ "$KSUNEXT" -eq 0 ]; then
+if [ "$SUKISU" -eq 0 ]; then
     ZIP="$OUT/ColorOS-Kernel-$KVER-a52sxq-$BUILD_DATE.zip"
 else
-    ZIP="$OUT/ColorOS-Kernel-$KVER-a52sxq-KSUNext-$BUILD_DATE.zip"
+    ZIP="$OUT/ColorOS-Kernel-$KVER-a52sxq-SukiSU-$BUILD_DATE.zip"
 fi
 rm -f "$ZIP"
 (cd "$STAGE" && zip -qr9 -X "$ZIP" .)
