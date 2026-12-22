@@ -3988,6 +3988,10 @@ static struct drm_crtc_state *sde_crtc_duplicate_state(struct drm_crtc *crtc)
 			old_cstate, cstate,
 			&cstate->property_state, cstate->property_values);
 
+	if (old_cstate->fod_dim_layer)
+		cstate->fod_dim_layer = &cstate->dim_layer[
+			old_cstate->fod_dim_layer - old_cstate->dim_layer];
+
 	/* duplicate base helper */
 	__drm_atomic_helper_crtc_duplicate_state(crtc, &cstate->base);
 
@@ -4958,7 +4962,9 @@ static int _sde_crtc_check_zpos(struct drm_crtc_state *state,
 }
 
 static struct sde_hw_dim_layer *
-sde_crtc_setup_fod_dim_layer(struct sde_crtc_state *cstate, uint32_t stage)
+sde_crtc_setup_fod_dim_layer(struct sde_crtc_state *cstate, uint32_t stage,
+			     bool exclusive, uint32_t rx, uint32_t ry,
+			     uint32_t rw, uint32_t rh)
 {
 	struct drm_crtc_state *crtc_state = &cstate->base;
 	struct drm_display_mode *mode = &crtc_state->adjusted_mode;
@@ -4997,12 +5003,20 @@ sde_crtc_setup_fod_dim_layer(struct sde_crtc_state *cstate, uint32_t stage)
 	mutex_unlock(&display->panel->panel_lock);
 
 	dim_layer = &cstate->dim_layer[cstate->num_dim_layers];
-	dim_layer->flags = SDE_DRM_DIM_LAYER_INCLUSIVE;
+	dim_layer->flags = exclusive ? SDE_DRM_DIM_LAYER_EXCLUSIVE :
+				       SDE_DRM_DIM_LAYER_INCLUSIVE;
 	dim_layer->stage = layer_stage;
-	dim_layer->rect.x = 0;
-	dim_layer->rect.y = 0;
-	dim_layer->rect.w = mode->hdisplay;
-	dim_layer->rect.h = mode->vdisplay;
+	if (exclusive) {
+		dim_layer->rect.x = rx;
+		dim_layer->rect.y = ry;
+		dim_layer->rect.w = rw;
+		dim_layer->rect.h = rh;
+	} else {
+		dim_layer->rect.x = 0;
+		dim_layer->rect.y = 0;
+		dim_layer->rect.w = mode->hdisplay;
+		dim_layer->rect.h = mode->vdisplay;
+	}
 	dim_layer->color_fill.color_0 = 0;
 	dim_layer->color_fill.color_1 = 0;
 	dim_layer->color_fill.color_2 = 0;
@@ -5016,22 +5030,56 @@ static void
 sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 			  struct plane_state *pstates, int cnt)
 {
+	bool had_fod_dim_layer = !!cstate->fod_dim_layer;
+	bool exclusive = false;
+	bool sysfs_mask_on = false;
 	uint32_t dim_layer_stage;
 	int plane_idx;
 	struct dsi_display *display = get_main_display();
-	struct samsung_display_driver_data *vdd = (struct samsung_display_driver_data *)display->panel->panel_private;
+	struct samsung_display_driver_data *vdd;
+
+	if (!display || !display->panel || !display->panel->panel_private)
+		return;
+	vdd = (struct samsung_display_driver_data *)display->panel->panel_private;
 
 	for (plane_idx = 0; plane_idx < cnt; plane_idx++)
 		if (sde_plane_is_fod_layer(pstates[plane_idx].drm_pstate))
 			break;
 
 	if (plane_idx == cnt) {
-		cstate->fod_dim_layer = NULL;
+		spin_lock(&vdd->finger_mask_lock);
+		sysfs_mask_on = vdd->finger_mask && vdd->finger_mask_sysfs;
+		spin_unlock(&vdd->finger_mask_lock);
+
+		if (sysfs_mask_on) {
+			/* GPU composition fallback: keep panel dimmed outside the
+			 * optical sensor cutout even without a dedicated FOD plane.
+			 */
+			int i;
+
+			dim_layer_stage = 0;
+			for (i = 0; i < cnt; i++)
+				if (pstates[i].stage >= dim_layer_stage)
+					dim_layer_stage = pstates[i].stage + 1;
+			exclusive = true;
+			cstate->fod_dim_layer = sde_crtc_setup_fod_dim_layer(
+				cstate, dim_layer_stage, true,
+				421, 2018, 238, 238);
+		} else {
+			cstate->fod_dim_layer = NULL;
+		}
 	} else {
 		dim_layer_stage = pstates[plane_idx].stage;
-		cstate->fod_dim_layer = sde_crtc_setup_fod_dim_layer(cstate,
-							     dim_layer_stage);
+		cstate->fod_dim_layer = sde_crtc_setup_fod_dim_layer(
+			cstate, dim_layer_stage, false, 0, 0, 0, 0);
 	}
+
+	/* _sde_crtc_blend_setup_mixer() only programs/clears fod_dim_layer when
+	 * SDE_CRTC_DIRTY_DIM_LAYERS is set; previously 5.4 never marked it dirty,
+	 * leaving the full screen un-dimmed at 547 CD HBM.
+	 */
+	if (had_fod_dim_layer || cstate->fod_dim_layer)
+		set_bit(SDE_CRTC_DIRTY_DIM_LAYERS, cstate->dirty);
 
 	if (!cstate->fod_dim_layer) {
 		spin_lock(&vdd->finger_mask_lock);
@@ -5049,9 +5097,11 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 		return;
 	}
 
-	for (plane_idx = 0; plane_idx < cnt; plane_idx++)
-		if (pstates[plane_idx].stage >= dim_layer_stage)
-			pstates[plane_idx].stage++;
+	if (!exclusive) {
+		for (plane_idx = 0; plane_idx < cnt; plane_idx++)
+			if (pstates[plane_idx].stage >= dim_layer_stage)
+				pstates[plane_idx].stage++;
+	}
 
 	// Samsung fingerprint HBM
 	/* Userspace just turned the mask off but SurfaceFlinger has not removed
