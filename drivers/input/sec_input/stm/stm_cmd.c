@@ -549,6 +549,8 @@ static ssize_t ear_detect_enable_store(struct device *dev,
 		return ret;
 
 	if (ts->plat_data->support_ear_detect) {
+		if (!ts->plat_data->ed_enable)
+			ts->hover_event = 1;
 		if (ts->plat_data->power_state == SEC_INPUT_STATE_LPM)
 			ts->plat_data->ed_enable = value;
 		else
@@ -556,6 +558,8 @@ static ssize_t ear_detect_enable_store(struct device *dev,
 		ret = ts->stm_ts_write(ts, &address, 1, &ts->plat_data->ed_enable, 1);
 		input_info(true, &ts->client->dev, "%s: set ear detect %s, ret = %d\n",
 					__func__, ts->plat_data->ed_enable ? "enable" : "disable", ret);
+		if (!ts->plat_data->ed_enable && READ_ONCE(ts->prox_hold))
+			schedule_delayed_work(&ts->prox_hold_work, msecs_to_jiffies(1000));
 	}
 
 	return count;
@@ -6348,10 +6352,14 @@ static void ear_detect_enable(void *device_data)
 		snprintf(buff, sizeof(buff), "NG");
 		sec->cmd_state = SEC_CMD_STATUS_FAIL;
 	} else {
+		if (!ts->plat_data->ed_enable)
+			ts->hover_event = 1;
 		ts->plat_data->ed_enable = sec->cmd_param[0];
 
 		if (ts->probe_done)
 			ret = stm_ts_ear_detect_enable(ts, ts->plat_data->ed_enable);
+		if (!ts->plat_data->ed_enable && READ_ONCE(ts->prox_hold))
+			schedule_delayed_work(&ts->prox_hold_work, msecs_to_jiffies(1000));
 		else
 			input_info(true, &ts->client->dev, "%s: probe is not done\n", __func__);
 
