@@ -8628,7 +8628,12 @@ int dsi_display_pre_kickoff(struct drm_connector *connector,
 #if defined(CONFIG_DISPLAY_SAMSUNG)
 	/* SAMSUNG_FINGERPRINT */
 	vdd = display->panel->panel_private;
-	if (vdd->finger_mask_updated)
+	/* The mask may have been turned on after this frame was checked. HBM
+	 * without the dim layer lights up the whole screen, so leave it pending
+	 * for the next frame, which will have the layer.
+	 */
+	if (vdd->finger_mask_updated &&
+			(!vdd->finger_mask || READ_ONCE(vdd->finger_mask_dim_ready)))
 		ss_send_hbm_fingermask_image_tx(vdd, vdd->finger_mask);
 
 	mutex_lock(&vdd->dyn_mipi_clk.dyn_mipi_lock);

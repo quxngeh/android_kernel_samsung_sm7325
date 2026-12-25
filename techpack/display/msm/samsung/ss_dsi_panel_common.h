@@ -2201,6 +2201,8 @@ struct samsung_display_driver_data {
 	/* set when userspace turned the mask off while the FOD plane may still
 	 * be on screen; blocks the per-frame auto-enable until the plane is gone */
 	bool finger_mask_sysfs_off;
+	/* the frame being kicked off carries the FOD dim layer */
+	bool finger_mask_dim_ready;
 	int finger_mask;
 	int fp_green_circle;
 	int panel_hbm_entry_delay; //hbm entry delay/ unit = vsync
