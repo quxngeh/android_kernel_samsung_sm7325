@@ -586,8 +586,10 @@ struct stm_ts_data {
 	struct notifier_block stm_input_nb;
 	struct notifier_block panel_nb;
 	struct work_struct panel_lpm_work;
+	struct delayed_work prox_hold_work;
 	atomic_t panel_state_pending;
 	bool lpm_by_panel;
+	bool prox_hold;		/* panel off for proximity, TSP kept in normal mode */
 	int oplus_gesture_enable;
 	int oplus_gesture_indep;
 	u32 oplus_gesture_type;

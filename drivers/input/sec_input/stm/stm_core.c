@@ -1790,6 +1790,10 @@ static void stm_ts_coordinate_event(struct stm_ts_data *ts, u8 *event_buff)
 		return;
 	}
 
+	/* The panel is off against an ear or cheek: never pass those touches on. */
+	if (READ_ONCE(ts->prox_hold))
+		return;
+
 	p_event_coord = (struct stm_ts_event_coordinate *)event_buff;
 	ts->game_mode = p_event_coord->game_mode;
 
@@ -1872,7 +1876,8 @@ static void stm_ts_status_event(struct stm_ts_data *ts, u8 *event_buff)
 	} else if (p_event_status->stype == STM_TS_EVENT_STATUSTYPE_VENDORINFO) {
 		if (ts->plat_data->support_ear_detect) {
 			if (p_event_status->status_id == 0x6A) {
-				if (ts->plat_data->power_state == SEC_INPUT_STATE_LPM || !ts->plat_data->touch_count) {
+				if (ts->plat_data->power_state == SEC_INPUT_STATE_LPM || !ts->plat_data->touch_count ||
+						READ_ONCE(ts->prox_hold)) {
 					// Report actual range through hover proximity and block touch proximity during screen on
 					// When panel is in LPM state use touch proximity
 					p_event_status->status_data_1 = p_event_status->status_data_1 == 5 || !p_event_status->status_data_1;
@@ -1880,10 +1885,39 @@ static void stm_ts_status_event(struct stm_ts_data *ts, u8 *event_buff)
 					input_report_abs(ts->plat_data->input_dev_proximity, ABS_MT_CUSTOM, p_event_status->status_data_1);
 					input_sync(ts->plat_data->input_dev_proximity);
 					input_info(true, &ts->client->dev, "%s: proximity: %d\n", __func__, p_event_status->status_data_1);
+					/* Uncovered with the panel still off (pocket): gestures need
+					 * LPM again. During a call PANEL_ON cancels this first.
+					 */
+					if (READ_ONCE(ts->prox_hold) && ts->hover_event)
+						schedule_delayed_work(&ts->prox_hold_work, msecs_to_jiffies(1000));
 				}
 			}
 		}
 	}
+}
+
+/* Something is held against the screen while ear detection is on. */
+static bool stm_ts_prox_is_near(struct stm_ts_data *ts)
+{
+	return ts->plat_data->support_ear_detect && ts->plat_data->ed_enable &&
+			!ts->hover_event;
+}
+
+/* stm_ts_release_all_finger() would also reset the reported proximity state. */
+static void stm_ts_prox_lift_fingers(struct stm_ts_data *ts)
+{
+	struct sec_ts_plat_data *pdata = ts->plat_data;
+	int i;
+
+	for (i = 0; i < SEC_TS_SUPPORT_TOUCH_COUNT; i++) {
+		if (pdata->coord[i].action != SEC_TS_COORDINATE_ACTION_PRESS &&
+				pdata->coord[i].action != SEC_TS_COORDINATE_ACTION_MOVE)
+			continue;
+		pdata->prev_coord[i] = pdata->coord[i];
+		pdata->coord[i].action = SEC_TS_COORDINATE_ACTION_RELEASE;
+		sec_input_coord_event_fill_slot(&ts->client->dev, i);
+	}
+	sec_input_coord_event_sync_slot(&ts->client->dev);
 }
 
 static int stm_ts_get_event(struct stm_ts_data *ts, u8 *data, int *remain_event_count)
@@ -2227,6 +2261,7 @@ int stm_ts_input_open(struct input_dev *dev)
 
 	ts->plat_data->enabled = true;
 	ts->lpm_by_panel = false;
+	WRITE_ONCE(ts->prox_hold, false);
 	ts->plat_data->prox_power_off = 0;
 
 #if IS_ENABLED(CONFIG_INPUT_SEC_SECURE_TOUCH)
@@ -2467,7 +2502,9 @@ static void stm_ts_panel_lpm_work(struct work_struct *work)
 	} else if (state == PANEL_ON) {
 		bool need_enable;
 
+		cancel_delayed_work_sync(&ts->prox_hold_work);
 		mutex_lock(&ts->modechange);
+		WRITE_ONCE(ts->prox_hold, false);
 		need_enable = ts->lpm_by_panel && !ts->plat_data->enabled;
 		ts->lpm_by_panel = false;
 		mutex_unlock(&ts->modechange);
@@ -2489,6 +2526,24 @@ static void stm_ts_panel_lpm_work(struct work_struct *work)
 		 * Put it back into LPM whenever gestures need it.
 		 */
 		mutex_lock(&ts->modechange);
+		/* Switching the IC to LPM resets ear detection, which then reports
+		 * "far" about 300 ms later. In a call that turned the panel back on
+		 * and off in a loop, so stay in normal mode while covered.
+		 */
+		if (ts->plat_data->enabled && stm_ts_prox_is_near(ts)) {
+			ts->lpm_by_panel = false;
+			if (!ts->prox_hold) {
+				input_info(true, &ts->client->dev,
+						"%s: panel OFF while near -> keep TSP on\n", __func__);
+				mutex_lock(&ts->eventlock);
+				stm_ts_prox_lift_fingers(ts);
+				WRITE_ONCE(ts->prox_hold, true);
+				mutex_unlock(&ts->eventlock);
+			}
+			mutex_unlock(&ts->modechange);
+			return;
+		}
+		WRITE_ONCE(ts->prox_hold, false);
 		lp_mode = ts->plat_data->lowpower_mode;
 		need_disable = ts->plat_data->enabled &&
 				(lp_mode || ts->plat_data->fod_lp_mode);
@@ -2506,6 +2561,16 @@ static void stm_ts_panel_lpm_work(struct work_struct *work)
 			mutex_unlock(&ts->modechange);
 		}
 	}
+}
+
+static void stm_ts_prox_hold_work(struct work_struct *work)
+{
+	struct stm_ts_data *ts = container_of(work, struct stm_ts_data,
+			prox_hold_work.work);
+
+	/* Re-runs the PANEL_OFF path, which enters LPM unless covered again. */
+	if (READ_ONCE(ts->prox_hold))
+		schedule_work(&ts->panel_lpm_work);
 }
 
 static int stm_ts_panel_notifier_cb(struct notifier_block *nb,
@@ -2787,6 +2852,7 @@ static int stm_ts_init(struct stm_ts_data *ts)
 	INIT_DELAYED_WORK(&ts->work_read_functions, stm_ts_get_touch_function);
 	INIT_DELAYED_WORK(&ts->switching_work, stm_switching_work);
 	INIT_WORK(&ts->panel_lpm_work, stm_ts_panel_lpm_work);
+	INIT_DELAYED_WORK(&ts->prox_hold_work, stm_ts_prox_hold_work);
 	atomic_set(&ts->panel_state_pending, MAX_PANEL_STATE);
 	ts->lpm_by_panel = false;
 
@@ -2883,6 +2949,7 @@ void stm_ts_release(struct stm_ts_data *ts)
 		ss_panel_notifier_unregister(&ts->panel_nb);
 		ts->panel_nb.notifier_call = NULL;
 	}
+	cancel_delayed_work_sync(&ts->prox_hold_work);
 	cancel_work_sync(&ts->panel_lpm_work);
 
 	cancel_delayed_work_sync(&ts->work_read_info);
