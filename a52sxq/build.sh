@@ -6,7 +6,7 @@
 #       https://github.com/quxngeh/android_kernel_samsung_sm7325.git kernel
 #   cd kernel && ./a52sxq/build.sh            # no root      -> ColorOS-Kernel-<ver>-a52sxq-<YYYYMMDD>.zip
 #   ./a52sxq/build.sh --sukisu                # SukiSU-Nova -> ColorOS-Kernel-<ver>-a52sxq-SukiSU-<YYYYMMDD>.zip (needs the
-#                                             # linux-5.4-coloros-sukisu branch)
+#                                             # linux-5.4-coloros-sukisu-nova branch)
 #
 # Works on Ubuntu 24.04 (x86_64 or arm64) and Debian 12. The toolchain is
 # pinned to clang/lld 18, the version the shipped kernels were built with.
@@ -17,7 +17,7 @@ usage() {
 Usage: a52sxq/build.sh [options]
 
   --sukisu        build with SukiSU-Nova (CONFIG_KSU=y); the checkout must contain
-                  drivers/kernelsu (branch linux-5.4-coloros-sukisu)
+                  drivers/kernelsu (branch linux-5.4-coloros-sukisu-nova)
   --out DIR       where to write the zip (default: a52sxq/out)
   -j N            parallel jobs (default: nproc)
   --skip-deps     do not install packages (already set up)
@@ -99,8 +99,8 @@ cd "$ROOT"
 
 if [ "$SUKISU" -eq 1 ] && [ ! -f drivers/kernelsu/Makefile ]; then
     die "--sukisu needs drivers/kernelsu. Check out the SukiSU-Nova branch first:
-  git fetch --depth=1 origin linux-5.4-coloros-sukisu
-  git checkout -B linux-5.4-coloros-sukisu FETCH_HEAD"
+  git fetch --depth=1 origin linux-5.4-coloros-sukisu-nova
+  git checkout -B linux-5.4-coloros-sukisu-nova FETCH_HEAD"
 fi
 
 if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
