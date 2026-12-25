@@ -41,6 +41,9 @@
 #include "sde_power_handle.h"
 #include "sde_core_perf.h"
 #include "sde_trace.h"
+#if defined(CONFIG_DISPLAY_SAMSUNG)
+#include "ss_dsi_panel_common.h"
+#endif
 #include "sde_vm.h"
 #if defined(CONFIG_DISPLAY_SAMSUNG) // case 04436106
 #include "ss_dsi_panel_debug.h"
@@ -1565,8 +1568,11 @@ static void _sde_crtc_blend_setup_mixer(struct drm_crtc *crtc,
 				_sde_crtc_setup_dim_layer_cfg(crtc, sde_crtc,
 						mixer, &cstate->dim_layer[i]);
 			if (cstate->fod_dim_layer)
-				_sde_crtc_setup_dim_layer_cfg(crtc, sde_crtc,
-						mixer, cstate->fod_dim_layer);
+				/* the corner trims directly follow the main layer */
+				for (i = 0; i <= cstate->num_fod_dim_corners; i++)
+					_sde_crtc_setup_dim_layer_cfg(crtc,
+						sde_crtc, mixer,
+						&cstate->fod_dim_layer[i]);
 			clear_bit(SDE_CRTC_DIRTY_DIM_LAYERS, cstate->dirty);
 		}
 	}
@@ -1704,6 +1710,14 @@ static void _sde_crtc_blend_setup(struct drm_crtc *crtc,
 
 	if (add_planes)
 		_sde_crtc_blend_setup_mixer(crtc, old_state, sde_crtc, mixer);
+
+	if (!drm_crtc_index(crtc)) {
+		struct samsung_display_driver_data *vdd = ss_get_vdd(PRIMARY_DISPLAY_NDX);
+
+		if (vdd)
+			WRITE_ONCE(vdd->finger_mask_dim_ready,
+				add_planes && sde_crtc_state->fod_dim_layer);
+	}
 
 	for (i = 0; i < sde_crtc->num_mixers; i++) {
 		const struct sde_rect *lm_roi = &sde_crtc_state->lm_roi[i];
@@ -5026,6 +5040,46 @@ error:
 	return dim_layer;
 }
 
+/* Optical spot drawn by the ROM: radius 80 around (540, 2137). */
+#define FOD_SPOT_X	460
+#define FOD_SPOT_Y	2057
+#define FOD_SPOT_SIZE	160
+#define FOD_SPOT_CORNER	28
+
+/* The cutout of an EXCLUSIVE dim layer is square but the spot is round. Dim the
+ * corners too, or the lock screen shows through them at HBM. The composed frame
+ * is a single plane here, so there are blend stages to spare; any corner that
+ * does not fit is simply left out.
+ */
+static void sde_crtc_setup_fod_dim_corners(struct sde_crtc_state *cstate)
+{
+	struct sde_hw_dim_layer *base = cstate->fod_dim_layer;
+	struct sde_kms *kms = _sde_crtc_get_kms(cstate->base.crtc);
+	uint32_t far_off = FOD_SPOT_SIZE - FOD_SPOT_CORNER;
+	uint32_t i;
+
+	if (!base || !kms || !kms->catalog)
+		return;
+
+	for (i = 0; i < 4; i++) {
+		struct sde_hw_dim_layer *corner = base + i + 1;
+
+		if (cstate->num_dim_layers + i + 1 >= SDE_MAX_DIM_LAYERS ||
+				base->stage + i + 1 >=
+				kms->catalog->mixer[0].sblk->maxblendstages)
+			break;
+
+		*corner = *base;
+		corner->flags = SDE_DRM_DIM_LAYER_INCLUSIVE;
+		corner->stage = base->stage + i + 1;
+		corner->rect.x = FOD_SPOT_X + ((i & 1) ? far_off : 0);
+		corner->rect.y = FOD_SPOT_Y + ((i & 2) ? far_off : 0);
+		corner->rect.w = FOD_SPOT_CORNER;
+		corner->rect.h = FOD_SPOT_CORNER;
+		cstate->num_fod_dim_corners++;
+	}
+}
+
 static void
 sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 			  struct plane_state *pstates, int cnt)
@@ -5041,6 +5095,7 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 	if (!display || !display->panel || !display->panel->panel_private)
 		return;
 	vdd = (struct samsung_display_driver_data *)display->panel->panel_private;
+	cstate->num_fod_dim_corners = 0;
 
 	for (plane_idx = 0; plane_idx < cnt; plane_idx++)
 		if (sde_plane_is_fod_layer(pstates[plane_idx].drm_pstate))
@@ -5064,7 +5119,9 @@ sde_crtc_fod_atomic_check(struct sde_crtc_state *cstate,
 			exclusive = true;
 			cstate->fod_dim_layer = sde_crtc_setup_fod_dim_layer(
 				cstate, dim_layer_stage, true,
-				421, 2018, 238, 238);
+				FOD_SPOT_X, FOD_SPOT_Y,
+				FOD_SPOT_SIZE, FOD_SPOT_SIZE);
+			sde_crtc_setup_fod_dim_corners(cstate);
 		} else {
 			cstate->fod_dim_layer = NULL;
 		}
